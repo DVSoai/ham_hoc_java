@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vn.hamhoc.auth.repository.UserRepository">
+
+    <insert id="insert" parameterType="vn.hamhoc.auth.model.entity.UserEntity">
+        insert into users (id, role, is_guest, status, timezone, created_at)
+        values (#{id, jdbcType=OTHER}, #{role}, #{guest}, #{status}, #{timezone}, #{createdAt})
+    </insert>
+
+    <insert id="insertDefaultSettings">
+        insert into user_settings (user_id)
+        values (#{userId, jdbcType=OTHER})
+    </insert>
+
+    <insert id="insertDefaultStats">
+        insert into user_stats (user_id)
+        values (#{userId, jdbcType=OTHER})
+    </insert>
+
+    <insert id="insertDefaultWallet">
+        insert into wallets (user_id, hearts_synced_at, updated_at)
+        values (#{userId, jdbcType=OTHER}, #{now}, #{now})
+    </insert>
+
+    <select id="findById" resultType="vn.hamhoc.auth.model.entity.UserEntity">
+        select id, role, is_guest, status, timezone, created_at
+        from users
+        where id = #{userId, jdbcType=OTHER}
+    </select>
+
+    <update id="updateLastActiveAt">
+        update users
+        set last_active_at = #{now}
+        where id = #{userId, jdbcType=OTHER}
+          and status = 'active'
+    </update>
+
+</mapper>
