@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vn.hamhoc.user.repository.MeRepository">
+
+    <select id="findByUserId"
+            resultType="vn.hamhoc.user.repository.MeRepository$ProfileRow">
+        select
+            u.id,
+            u.is_guest,
+            u.display_name,
+            u.role,
+            u.timezone,
+            s.daily_goal_xp,
+            s.reminder_enabled,
+            s.reminder_time,
+            s.sound_enabled,
+            st.total_xp,
+            st.streak_current,
+            st.streak_best,
+            w.gems,
+            w.hearts,
+            w.hearts_max,
+            w.hearts_synced_at
+        from users u
+        join user_settings s on s.user_id = u.id
+        join user_stats st on st.user_id = u.id
+        join wallets w on w.user_id = u.id
+        where u.id = #{userId, jdbcType=OTHER}
+    </select>
+
+</mapper>

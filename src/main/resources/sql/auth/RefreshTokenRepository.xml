@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vn.hamhoc.auth.repository.RefreshTokenRepository">
+
+    <insert id="insert" parameterType="vn.hamhoc.auth.model.entity.RefreshTokenEntity">
+        insert into refresh_tokens (
+            id, user_id, device_id, token_hash, expires_at, created_at
+        )
+        values (
+            #{id, jdbcType=OTHER},
+            #{userId, jdbcType=OTHER},
+            #{deviceId, jdbcType=OTHER},
+            #{tokenHash},
+            #{expiresAt},
+            #{createdAt}
+        )
+    </insert>
+
+    <select id="findByHashForUpdate"
+            resultType="vn.hamhoc.auth.model.entity.RefreshTokenEntity">
+        select id, user_id, device_id, token_hash, expires_at,
+               revoked_at, replaced_by, created_at
+        from refresh_tokens
+        where token_hash = #{tokenHash}
+        for update
+    </select>
+
+    <update id="revoke">
+        update refresh_tokens
+        set revoked_at = #{now},
+            replaced_by = #{replacementId, jdbcType=OTHER}
+        where id = #{id, jdbcType=OTHER}
+          and revoked_at is null
+    </update>
+
+    <update id="revokeAllActiveForDevice">
+        update refresh_tokens
+        set revoked_at = #{now}
+        where device_id = #{deviceId, jdbcType=OTHER}
+          and revoked_at is null
+          and expires_at &gt; #{now}
+    </update>
+
+</mapper>

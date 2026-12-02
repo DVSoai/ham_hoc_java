@@ -1,0 +1,134 @@
+# Ham Học Backend
+
+Backend cho ứng dụng học ngôn ngữ Ham Học. Phần base cung cấp API tạo tài khoản khách, lấy hồ sơ và đổi refresh token.
+
+## Yêu cầu
+
+- JDK 21 và `JAVA_HOME` trỏ tới thư mục JDK.
+- Docker Desktop đang chạy Linux containers.
+- Maven Wrapper có sẵn trong repo.
+
+Dự án dùng Spring Boot 4.0.10, MyBatis Spring Boot Starter 4.0.0, PostgreSQL 16 và Flyway.
+
+## Chạy local trên Windows
+
+Mở PowerShell tại thư mục gốc của repo. Nếu chưa có `.env`, tạo từ mẫu:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Mở `.env` trong IDE và thay giá trị mẫu của `HAMHOC_JWT_SECRET` bằng khóa ngẫu nhiên riêng cho máy dev. Có thể sinh khóa bằng PowerShell:
+
+```powershell
+$jwtBytes = New-Object byte[] 32
+$jwtRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$jwtRandom.GetBytes($jwtBytes)
+$jwtRandom.Dispose()
+[Convert]::ToBase64String($jwtBytes) | Set-Clipboard
+```
+
+Dán giá trị từ clipboard vào sau `HAMHOC_JWT_SECRET=` trong `.env`. Giữ `.env` trên máy và dùng `.env.example` để chia sẻ mẫu cấu hình. Nếu thiếu secret hoặc secret ngắn hơn 32 byte UTF-8, ứng dụng sẽ từ chối khởi động.
+
+Chạy PostgreSQL và Spring Boot:
+
+```powershell
+docker compose up -d --wait
+$env:JAVA_TOOL_OPTIONS = '-Duser.timezone=UTC'
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+Profile `local` đọc `.env`. Nếu terminal đã đặt các biến môi trường cùng tên, giá trị trong terminal được ưu tiên. Dùng một terminal mới nếu muốn thử đúng cấu hình vừa lưu trong `.env`.
+
+Cấu hình múi giờ JVM về UTC giúp tránh lỗi kết nối nếu Java trên Windows gửi tên múi giờ `Asia/Saigon` mà PostgreSQL không chấp nhận. Múi giờ mặc định của tài khoản vẫn là `Asia/Ho_Chi_Minh`.
+
+Kiểm tra app đã chạy:
+
+```powershell
+curl.exe -i http://localhost:8080/actuator/health
+```
+
+## Thử ba API
+
+Chạy các lệnh trong một cửa sổ PowerShell thứ hai. Các token được giữ trong biến để dùng cho request tiếp theo.
+
+```powershell
+$baseUrl = 'http://localhost:8080'
+
+# 1. Tạo tài khoản khách. Mong đợi HTTP 201.
+$guest = curl.exe -fsS `
+    -H "Content-Type: application/json" `
+    -H "X-Platform: android" `
+    -H "X-App-Version: 1.0.0" `
+    --data-binary "{}" `
+    "$baseUrl/v1/auth/guest" | ConvertFrom-Json
+
+# 2. Đọc hồ sơ. Mong đợi HTTP 200.
+curl.exe -i `
+    -H "Authorization: Bearer $($guest.access_token)" `
+    "$baseUrl/v1/me"
+
+# 3. Đổi refresh token. Mong đợi HTTP 200 và token mới.
+$refreshBody = @{ refresh_token = $guest.refresh_token } | ConvertTo-Json -Compress
+$rotated = $refreshBody | curl.exe -fsS `
+    -H "Content-Type: application/json" `
+    --data-binary '@-' `
+    "$baseUrl/v1/auth/refresh" | ConvertFrom-Json
+
+[pscustomobject]@{
+    ExpiresIn = $rotated.expires_in
+    RefreshTokenChanged = (
+        -not [string]::IsNullOrEmpty($rotated.refresh_token) -and
+        $rotated.refresh_token -cne $guest.refresh_token
+    )
+}
+```
+
+Sau khi refresh thành công, client phải lưu refresh token mới. Gửi lại token cũ đã bị thu hồi và vẫn còn hạn sẽ nhận `401 refresh_invalid`, đồng thời các refresh token còn hiệu lực của thiết bị sẽ bị thu hồi.
+
+## Cấu trúc dự án
+
+- `src/main/java/vn/hamhoc/common/` chứa cấu hình, bảo mật, filter HTTP và định dạng lỗi dùng chung.
+- `src/main/java/vn/hamhoc/auth/` xử lý tạo guest và đổi refresh token.
+- `src/main/java/vn/hamhoc/user/` đọc hồ sơ và tính số tim hiện tại.
+- `src/main/resources/sql/` chứa mapper XML của MyBatis theo từng module.
+- `src/main/resources/db/migration/` chứa migration Flyway.
+- `src/test/java/` chứa unit test, test hợp đồng HTTP và test tích hợp PostgreSQL.
+
+Controller gọi service, service xử lý nghiệp vụ và gọi repository, repository dùng MyBatis để truy cập DB. Module này cần nghiệp vụ của module khác thì gọi qua service. `common` không phụ thuộc vào module nghiệp vụ.
+
+## Hợp đồng HTTP
+
+API thành công trả dữ liệu trực tiếp dưới dạng JSON `snake_case`. Lỗi có cùng cấu trúc:
+
+```json
+{
+  "error": {
+    "code": "refresh_invalid",
+    "message": "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"
+  }
+}
+```
+
+Flutter dùng `code` để xử lý theo loại lỗi và có thể hiển thị trực tiếp `message`. Backend trả `X-Request-Id` để tra cứu log của request.
+
+| HTTP | `error.code`                      |
+| ---- | --------------------------------- |
+| 400  | `bad_request`                     |
+| 401  | `unauthorized`, `refresh_invalid` |
+| 403  | `forbidden`                       |
+| 404  | `not_found`                       |
+| 409  | `conflict`                        |
+| 422  | `validation_failed`               |
+| 426  | `upgrade_required`                |
+| 429  | `too_many_requests` (mã dự phòng) |
+| 500  | `internal_error`                  |
+
+## Chạy test
+
+```powershell
+$env:JAVA_TOOL_OPTIONS = '-Duser.timezone=UTC'
+.\mvnw.cmd verify
+```
+
+Để chạy đủ test, bật Docker Desktop. Testcontainers tự khởi động PostgreSQL riêng cho test tích hợp. Nếu Docker không khả dụng, test tích hợp được ghi nhận là `Skipped`.

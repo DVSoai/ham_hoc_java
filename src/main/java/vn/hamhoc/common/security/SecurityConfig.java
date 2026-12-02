@@ -1,0 +1,61 @@
+package vn.hamhoc.common.security;
+
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import vn.hamhoc.common.error.ErrorCode;
+
+@Configuration(proxyBeanMethods = false)
+@ImportAutoConfiguration(exclude = UserDetailsServiceAutoConfiguration.class)
+public class SecurityConfig {
+
+    @Bean
+    AuthenticationEntryPoint authenticationEntryPoint(SecurityErrorWriter errorWriter) {
+        return (request, response, exception) ->
+                errorWriter.write(response, ErrorCode.UNAUTHORIZED);
+    }
+
+    @Bean
+    AccessDeniedHandler accessDeniedHandler(SecurityErrorWriter errorWriter) {
+        return (request, response, exception) ->
+                errorWriter.write(response, ErrorCode.FORBIDDEN);
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            JwtService jwtService,
+            AuthenticationEntryPoint authenticationEntryPoint,
+            AccessDeniedHandler accessDeniedHandler
+    ) throws Exception {
+        return http
+                .csrf(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .requestCache(AbstractHttpConfigurer::disable)
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler))
+                .addFilterBefore(new JwtAuthFilter(jwtService), AnonymousAuthenticationFilter.class)
+                .authorizeHttpRequests(routes -> routes
+                        .requestMatchers(HttpMethod.POST, "/v1/auth/guest", "/v1/auth/refresh")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .anyRequest().authenticated())
+                .build();
+    }
+}

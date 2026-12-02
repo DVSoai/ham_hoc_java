@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: ham-hoc-be
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    default-property-inclusion: non_null
+  flyway:
+    enabled: true
+
+mybatis:
+  mapper-locations: classpath:sql/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+hamhoc:
+  jwt:
+    secret: ${HAMHOC_JWT_SECRET}
+    issuer: ham-hoc
+    access-ttl: 15m
+    refresh-ttl: 60d
+  app:
+    min-version: ${HAMHOC_MIN_APP_VERSION:1.0.0}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  pattern:
+    level: "%5p [requestId=%X{requestId:-}]"
