@@ -11,18 +11,23 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.hamhoc.auth.model.resp.GuestResp;
+import vn.hamhoc.auth.model.resp.TokenResp;
 import vn.hamhoc.auth.service.AuthService;
 import vn.hamhoc.common.config.AppProperties;
 import vn.hamhoc.common.error.ApiException;
 import vn.hamhoc.common.error.ErrorCode;
+import vn.hamhoc.common.security.AuthUser;
 import vn.hamhoc.common.security.JwtService;
 import vn.hamhoc.common.security.SecurityConfig;
 import vn.hamhoc.common.security.SecurityErrorWriter;
 import vn.hamhoc.user.controller.v1.MeController;
 import vn.hamhoc.user.service.MeService;
 
+import java.util.Optional;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -89,6 +94,58 @@ class AuthHttpContractTest {
                         """));
 
         verifyNoInteractions(jwtService, meService);
+    }
+
+    @Test
+    void malformedAppVersionDoesNotBlockRefresh() throws Exception {
+        when(authService.refresh("old-refresh"))
+                .thenReturn(new TokenResp("new-access", "new-refresh", 900));
+
+        mvc.perform(post("/v1/auth/refresh")
+                        .header("X-App-Version", "1.0")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"refresh_token":"old-refresh"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(content().json("""
+                        {"access_token":"new-access","refresh_token":"new-refresh","expires_in":900}
+                        """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void wrongMethodKeepsStatusAndAllowHeader() throws Exception {
+        when(jwtService.readAccessToken("test-access"))
+                .thenReturn(Optional.of(new AuthUser(UUID.randomUUID(), "learner", true)));
+
+        mvc.perform(post("/v1/me").header("Authorization", "Bearer test-access"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", containsString("GET")))
+                .andExpect(content().json("""
+                        {"error":{"code":"bad_request","message":"Phương thức HTTP không được hỗ trợ"}}
+                        """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void unsupportedContentTypeKeepsStatusAndAcceptHeader() throws Exception {
+        mvc.perform(post("/v1/auth/guest")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("not-json"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(header().string("Accept", containsString("application/json")))
+                .andExpect(content().json("""
+                        {"error":{"code":"bad_request","message":"Định dạng nội dung không được hỗ trợ"}}
+                        """, JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void replacesInvalidRequestIds() throws Exception {
+        for (String invalidId : new String[]{"bad/id", "a".repeat(65)}) {
+            mvc.perform(get("/v1/me").header("X-Request-Id", invalidId))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string("X-Request-Id", matchesPattern(
+                            "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")));
+        }
     }
 
     @Test

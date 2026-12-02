@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -19,6 +21,8 @@ import java.io.IOException;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 1)
 public class AppVersionFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(AppVersionFilter.class);
 
     private final AppVersion minimumVersion;
     private final JsonMapper jsonMapper;
@@ -50,8 +54,8 @@ public class AppVersionFilter extends OncePerRequestFilter {
         try {
             clientVersion = AppVersion.parse(header);
         } catch (IllegalArgumentException exception) {
-            writeError(response, HttpStatus.BAD_REQUEST, "bad_request",
-                    "Phiên bản ứng dụng không hợp lệ");
+            log.warn("Ignoring malformed X-App-Version header");
+            filterChain.doFilter(request, response);
             return;
         }
 

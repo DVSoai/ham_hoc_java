@@ -42,6 +42,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception exception) {
+        if (exception instanceof org.springframework.web.ErrorResponse webError
+                && webError.getStatusCode().is4xxClientError()) {
+            String message = switch (webError.getStatusCode().value()) {
+                case 405 -> "Phương thức HTTP không được hỗ trợ";
+                case 415 -> "Định dạng nội dung không được hỗ trợ";
+                default -> ErrorCode.BAD_REQUEST.defaultMessage();
+            };
+            return ResponseEntity.status(webError.getStatusCode())
+                    .headers(webError.getHeaders())
+                    .body(ErrorResponse.of(ErrorCode.BAD_REQUEST.code(), message));
+        }
+
         log.error("Unexpected request processing error", exception);
         return respond(ErrorCode.INTERNAL_ERROR);
     }
