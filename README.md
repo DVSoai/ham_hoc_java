@@ -84,7 +84,7 @@ $rotated = $refreshBody | curl.exe -fsS `
 }
 ```
 
-Sau khi refresh thành công, client phải lưu refresh token mới. Gửi lại token cũ đã bị thu hồi và vẫn còn hạn sẽ nhận `401 refresh_invalid`, đồng thời các refresh token còn hiệu lực của thiết bị sẽ bị thu hồi.
+Refresh token cấp mới có hạn 180 ngày cho khách (`hamhoc.jwt.guest-refresh-ttl`) và 60 ngày cho thành viên (`hamhoc.jwt.refresh-ttl`). Khi khách nâng cấp, token hiện tại giữ nguyên ngày hết hạn và lần xoay tiếp theo cấp token thành viên. Sau khi refresh thành công, client phải lưu refresh token mới. Gửi lại token cũ đã bị thu hồi và vẫn còn hạn sẽ nhận `401 refresh_invalid`, đồng thời các refresh token còn hiệu lực của thiết bị sẽ bị thu hồi.
 
 ## Cấu trúc dự án
 
