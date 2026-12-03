@@ -479,14 +479,47 @@ class HamHocApplicationTests {
     }
 
     @Test
-    void googleLoginLinksAnExistingVerifiedEmail() throws Exception {
+    void googleLoginLinksAnExistingVerifiedGmailAddress() throws Exception {
         var owner = createGuest();
-        register(owner, "link-google@example.com");
-        String token = googleToken("link-google", "LINK-GOOGLE@example.com");
+        register(owner, "link-google@gmail.com");
+        String token = googleToken("link-google", "LINK-GOOGLE@gmail.com");
         var session = read(loginGoogle(token, "192.0.2.11").andExpect(status().isOk()));
         assertThat(googleOwner("link-google")).isEqualTo(userId(owner));
         mvc.perform(get("/v1/me").header("Authorization", bearer(session)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(userId(owner)));
+    }
+
+    @Test
+    void googleLoginRejectsAutomaticLinkForExternalEmailWithoutHostedDomain() throws Exception {
+        String email = "external-google@congty.vn";
+        register(createGuest(), email);
+        loginGoogle(googleToken("external-google", email), "192.0.2.16")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("identity_in_use"))
+                .andExpect(jsonPath("$.error.message")
+                        .value("Vui lòng đăng nhập bằng email rồi liên kết Google trong Cài đặt"));
+        assertThat(googleOwner("external-google")).isNull();
+    }
+
+    @Test
+    void googleLoginLinksAnExistingVerifiedWorkspaceEmail() throws Exception {
+        var owner = createGuest();
+        String email = "workspace-google@congty.vn";
+        register(owner, email);
+        String token = google.token("workspace-google", email, claims -> claims.claim("hd", "congty.vn"));
+        var session = read(loginGoogle(token, "192.0.2.17").andExpect(status().isOk()));
+        assertThat(googleOwner("workspace-google")).isEqualTo(userId(owner));
+        mvc.perform(get("/v1/me").header("Authorization", bearer(session)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(userId(owner)));
+    }
+
+    @Test
+    void googleLoginLinksAnExistingVerifiedGooglemailAddress() throws Exception {
+        var owner = createGuest();
+        String email = "legacy-google@googlemail.com";
+        register(owner, email);
+        loginGoogle(googleToken("legacy-google", email), "192.0.2.18").andExpect(status().isOk());
+        assertThat(googleOwner("legacy-google")).isEqualTo(userId(owner));
     }
 
     @Test

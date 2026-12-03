@@ -66,7 +66,8 @@ public class GoogleIdTokenVerifier {
         try {
             var claims = processor.process(token, null);
             return new Identity(claims.getSubject(), claims.getStringClaim("email").toLowerCase(Locale.ROOT),
-                    claims.getClaim("name") instanceof String name ? name : null);
+                    claims.getClaim("name") instanceof String name ? name : null,
+                    claims.getClaim("hd") instanceof String domain && !domain.isBlank());
         } catch (ParseException | com.nimbusds.jose.proc.BadJOSEException | JOSEException e) {
             throw new ApiException(ErrorCode.UNAUTHORIZED);
         }
@@ -76,5 +77,5 @@ public class GoogleIdTokenVerifier {
         return value != null && !value.isBlank() && value.length() <= 255 && value.indexOf(0) < 0;
     }
 
-    public record Identity(String subject, String email, String name) {}
+    public record Identity(String subject, String email, String name, boolean workspace) {}
 }

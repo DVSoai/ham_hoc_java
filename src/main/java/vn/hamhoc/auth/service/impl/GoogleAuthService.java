@@ -131,6 +131,11 @@ public class GoogleAuthService {
             throw new ApiException(ErrorCode.UNAUTHORIZED);
         }
         if (currentOwner == null) {
+            if (!identity.workspace() && !identity.email().endsWith("@gmail.com")
+                    && !identity.email().endsWith("@googlemail.com")) {
+                throw new ApiException(ErrorCode.IDENTITY_IN_USE,
+                        "Vui lòng đăng nhập bằng email rồi liên kết Google trong Cài đặt");
+            }
             identities.insert(UUID.randomUUID(), userId, identity.subject(), identity.email(), now);
         }
 
