@@ -53,7 +53,7 @@ public class SecurityConfig {
                 .addFilterBefore(new JwtAuthFilter(jwtService, users), AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
                         .requestMatchers("/v1/auth/guest", "/v1/auth/refresh",
-                                "/v1/auth/login", "/v1/auth/forgot-password", "/v1/auth/reset-password")
+                                "/v1/auth/login", "/v1/auth/login/google", "/v1/auth/forgot-password", "/v1/auth/reset-password")
                         .permitAll()
                         .requestMatchers(HttpMethod.DELETE, "/v1/me").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health")

@@ -141,6 +141,8 @@ $env:JAVA_TOOL_OPTIONS = '-Duser.timezone=UTC'
 | `POST /v1/auth/upgrade/email/verify` | Bearer của khách và JSON `code` dạng chuỗi | 200, `id` giữ nguyên và `is_guest: false` |
 | `POST /v1/auth/upgrade/email/resend` | Bearer của khách có email đang chờ xác nhận | 202, `expires_in: 600`, `resend_after: 60` |
 | `POST /v1/auth/login` | JSON `email`, `password` và header `X-Platform: android\|ios` | 200, `access_token`, `refresh_token`, `expires_in` |
+| `POST /v1/auth/upgrade/google` | Bearer của khách và JSON `id_token` | 200, `id` giữ nguyên và `is_guest: false` |
+| `POST /v1/auth/login/google` | JSON `id_token` và header thiết bị `X-Platform` như đăng nhập email | 200, `access_token`, `refresh_token`, `expires_in` |
 | `POST /v1/auth/forgot-password` | JSON `email` | 202 với cả email đã xác nhận, chưa xác nhận hoặc chưa tồn tại |
 | `POST /v1/auth/reset-password` | JSON `email`, `code` dạng chuỗi và `password` mới | 204 |
 | `POST /v1/auth/logout` | Bearer và JSON `refresh_token` của thiết bị, hoặc `all_devices: true` | 204 |
@@ -164,3 +166,12 @@ Sau 10 lần đăng nhập sai trong 15 phút theo email hoặc IP, phạm vi t�
 SMTP lấy cấu hình Spring Mail qua `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` và tùy chọn xác thực/TLS. Đặt `HAMHOC_MAIL_FROM` theo môi trường. Profile `local` ghi mã vào log khi chưa cấu hình SMTP và không ghi địa chỉ người nhận. Các profile triển khai không ghi mã hoặc email.
 
 `./mvnw verify` dùng Testcontainers với PostgreSQL 16 theo mặc định. Có thể chọn image PostgreSQL tương thích qua `HAMHOC_TEST_POSTGRES_IMAGE`. Khi Docker không khả dụng, có thể chạy cùng bộ kiểm thử với một **database PostgreSQL 16 riêng cho test** bằng `HAMHOC_TEST_JDBC_URL`, `HAMHOC_TEST_DB_USER` và `HAMHOC_TEST_DB_PASSWORD`.
+
+
+### Đăng nhập Google
+
+Đặt `HAMHOC_GOOGLE_CLIENT_IDS` thành danh sách Client ID phân tách bằng dấu phẩy. Mặc định BE chấp nhận audience Web và Android đã cấp. Khi có Client ID iOS, thêm ID vào danh sách cấu hình mà không cần sửa code BE. Luồng Google trên iOS và Apple Sign-In được triển khai ở phase sau. BE xác thực ID token với JWKS Google và không cần client secret. Audience hợp lệ và nền tảng phiên là hai cấu hình độc lập. Schema hiện chỉ cấp phiên thiết bị Android/iOS và chưa nhận `X-Platform: web`.
+
+Đăng nhập Google ưu tiên identity theo `sub`. Nếu chưa liên kết, BE tìm tài khoản có email đã xác nhận để thêm identity. Khi không tìm thấy tài khoản, BE trả 404. Tài khoản đã xóa mà vẫn còn identity trả 401. Luồng xóa hiện hành xóa identity nên đăng nhập sau khi xóa hoàn tất trả 404 nếu không còn tài khoản phù hợp.
+
+Mã Google không hợp lệ được tính vào giới hạn theo IP kết nối trực tiếp. Sự kiện `upgrade_guest` ghi sau commit vào log ứng dụng vì schema hiện chưa có bảng `audit_logs`.

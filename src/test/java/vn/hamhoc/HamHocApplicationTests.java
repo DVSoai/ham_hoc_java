@@ -20,8 +20,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import vn.hamhoc.auth.google.GoogleTokenFixture;
 import vn.hamhoc.auth.mail.EmailCodeDelivery;
 import vn.hamhoc.auth.service.AccountStatusService;
+import vn.hamhoc.auth.service.impl.GoogleAuthService;
 import vn.hamhoc.user.service.AccountCleanup;
 import java.time.Instant;
 
@@ -44,13 +46,17 @@ class HamHocApplicationTests {
 
     private static final String TEST_JDBC_URL = System.getenv("HAMHOC_TEST_JDBC_URL");
     private static PostgreSQLContainer postgres;
+    private static GoogleTokenFixture google;
 
     static boolean postgresAvailable() {
         return TEST_JDBC_URL != null || DockerClientFactory.instance().isDockerAvailable();
     }
 
     @DynamicPropertySource
-    static void configureTestEnvironment(DynamicPropertyRegistry registry) {
+    static void configureTestEnvironment(DynamicPropertyRegistry registry) throws Exception {
+        google = new GoogleTokenFixture();
+        registry.add("hamhoc.google.jwks-uri", () -> google.uri().toString());
+        registry.add("hamhoc.google.client-ids", () -> GoogleTokenFixture.AUDIENCE);
         if (TEST_JDBC_URL != null) {
             registry.add("spring.datasource.url", () -> TEST_JDBC_URL);
             registry.add("spring.datasource.username", () -> System.getenv("HAMHOC_TEST_DB_USER"));
@@ -71,6 +77,9 @@ class HamHocApplicationTests {
 
     @AfterAll
     static void stopPostgres() {
+        if (google != null) {
+            google.close();
+        }
         if (postgres != null) {
             postgres.stop();
         }
@@ -416,6 +425,140 @@ class HamHocApplicationTests {
                 where id = ?::uuid
                 """, userId(guest))).isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("users_guest_has_no_login");
+    }
+
+    @Test
+    void googleUpgradeKeepsIdentityProgressAndExistingAccessToken() throws Exception {
+        var guest = createGuest();
+        String id = userId(guest);
+        jdbc.update("update user_stats set total_xp = 66 where user_id = ?::uuid", id);
+        upgradeGoogle(guest, googleToken("upgrade-google", "UPGRADE-GOOGLE@example.com"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.is_guest").value(false));
+        assertThat(googleOwner("upgrade-google")).isEqualTo(id);
+        assertThat(jdbc.queryForMap("""
+                select email, display_name, email_verified_at is not null as verified
+                from users where id = ?::uuid
+                """, id)).containsEntry("email", "upgrade-google@example.com")
+                .containsEntry("display_name", "Bạn học Google").containsEntry("verified", true);
+        assertThat(events.stream(GoogleAuthService.GoogleGuestUpgraded.class))
+                .anyMatch(event -> event.userId().toString().equals(id));
+        mvc.perform(get("/v1/me").header("Authorization", bearer(guest)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.is_guest").value(false))
+                .andExpect(jsonPath("$.stats.total_xp").value(66));
+    }
+
+    @Test
+    void existingGoogleIdentitySignsIntoItsOwnerAndCannotMergeAnotherGuest() throws Exception {
+        var owner = createGuest();
+        var guest = createGuest();
+        jdbc.update("update user_stats set total_xp = 17 where user_id = ?::uuid", userId(guest));
+        String token = googleToken("owned-google", "owned-google@example.com");
+        upgradeGoogle(owner, token).andExpect(status().isOk());
+        upgradeGoogle(guest, token).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("identity_in_use"))
+                .andExpect(jsonPath("$.error.message").value("Tài khoản Google đã được dùng"));
+        var session = read(loginGoogle(token, "192.0.2.10").andExpect(status().isOk())
+                .andExpect(jsonPath("$.expires_in").value(900)));
+        mvc.perform(get("/v1/me").header("Authorization", bearer(session)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(userId(owner)))
+                .andExpect(jsonPath("$.stats.total_xp").value(0));
+        refresh(session.get("refresh_token").stringValue()).andExpect(status().isOk());
+        checkProfileForGuestWithProgress(guest, 17);
+    }
+
+    @Test
+    void googleUpgradeRejectsAnEmailAlreadyVerifiedOnAnotherAccount() throws Exception {
+        register(createGuest(), "already-verified-google@example.com");
+        var guest = createGuest();
+        upgradeGoogle(guest, googleToken("already-verified-google", "ALREADY-VERIFIED-GOOGLE@example.com"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("identity_in_use"));
+        assertThat(googleOwner("already-verified-google")).isNull();
+        checkProfileForGuestWithProgress(guest, 0);
+    }
+
+    @Test
+    void googleLoginLinksAnExistingVerifiedEmail() throws Exception {
+        var owner = createGuest();
+        register(owner, "link-google@example.com");
+        String token = googleToken("link-google", "LINK-GOOGLE@example.com");
+        var session = read(loginGoogle(token, "192.0.2.11").andExpect(status().isOk()));
+        assertThat(googleOwner("link-google")).isEqualTo(userId(owner));
+        mvc.perform(get("/v1/me").header("Authorization", bearer(session)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(userId(owner)));
+    }
+
+    @Test
+    void googleRejectsBadTokensAndThrottlesOnlyTheCallingIp() throws Exception {
+        String ip = "192.0.2.12";
+        loginGoogle(google.token("bad", "bad@example.com", claims -> {}, true), ip)
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("unauthorized"));
+        loginGoogle(google.token("bad", "bad@example.com", claims ->
+                        claims.expirationTime(java.util.Date.from(Instant.now().minusSeconds(2)))), ip)
+                .andExpect(status().isUnauthorized());
+        loginGoogle(google.token("bad", "bad@example.com", claims -> claims.audience("wrong")), ip)
+                .andExpect(status().isUnauthorized());
+        for (int count = 3; count < 9; count++) {
+            loginGoogle("invalid", ip).andExpect(status().isUnauthorized());
+        }
+        loginGoogle("invalid", ip).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("too_many_requests"));
+        String missing = googleToken("not-registered", "not-registered@example.com");
+        loginGoogle(missing, ip).andExpect(status().isTooManyRequests());
+        loginGoogle(missing, "192.0.2.13").andExpect(status().isNotFound());
+    }
+
+    @Test
+    void googleLoginUnlocksExpiredAccountLocks() throws Exception {
+        var guest = createGuest();
+        UUID id = UUID.fromString(userId(guest));
+        String token = googleToken("locked-google", "locked-google@example.com");
+        upgradeGoogle(guest, token).andExpect(status().isOk());
+        accountStatus.lock(id, "test", Instant.now().plusSeconds(60));
+        loginGoogle(token, "192.0.2.14").andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("account_locked"));
+        jdbc.update("update users set locked_until = now() - interval '1 minute' where id = ?", id);
+        loginGoogle(token, "192.0.2.14").andExpect(status().isOk());
+    }
+
+    @Test
+    void googleLoginDoesNotIssueTokensToDeletedOrUnlinkedAccounts() throws Exception {
+        var guest = createGuest();
+        String token = googleToken("deleted-google", "deleted-google@example.com");
+        upgradeGoogle(guest, token).andExpect(status().isOk());
+        mvc.perform(delete("/v1/me").header("Authorization", bearer(guest))).andExpect(status().isNoContent());
+        // A normal deletion removes the identity. An identity still pointing at a deleted user must also be rejected.
+        loginGoogle(token, "192.0.2.15").andExpect(status().isNotFound());
+        jdbc.update("""
+                insert into user_identities (id, user_id, provider, provider_uid, created_at)
+                values (?, ?::uuid, 'google', 'deleted-google', now())
+                """, UUID.randomUUID(), userId(guest));
+        loginGoogle(token, "192.0.2.15").andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("unauthorized"));
+    }
+
+    private String googleToken(String subject, String email) throws Exception {
+        return google.token(subject, email, claims -> {});
+    }
+
+    private String googleOwner(String subject) {
+        return jdbc.queryForObject("""
+                select (select user_id::text from user_identities where provider = 'google' and provider_uid = ?)
+                """, String.class, subject);
+    }
+
+    private ResultActions upgradeGoogle(JsonNode guest, String token) throws Exception {
+        return mvc.perform(post("/v1/auth/upgrade/google").header("Authorization", bearer(guest))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsBytes(Map.of("id_token", token))));
+    }
+
+    private ResultActions loginGoogle(String token, String ip) throws Exception {
+        return mvc.perform(post("/v1/auth/login/google").header("X-Platform", "android")
+                .with(request -> { request.setRemoteAddr(ip); return request; })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsBytes(Map.of("id_token", token))));
     }
 
     private JsonNode createGuest() throws Exception {

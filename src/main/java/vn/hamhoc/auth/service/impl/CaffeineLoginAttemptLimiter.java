@@ -47,6 +47,16 @@ public class CaffeineLoginAttemptLimiter implements LoginAttemptLimiter {
     }
 
     @Override
+    public boolean isIpLocked(String ip) {
+        return isLocked(new Key(false, ip), clock.instant());
+    }
+
+    @Override
+    public boolean recordIpFailure(String ip) {
+        return recordFailure(new Key(false, ip), clock.instant());
+    }
+
+    @Override
     public void clearEmail(String email) {
         attempts.invalidate(new Key(true, email));
     }
