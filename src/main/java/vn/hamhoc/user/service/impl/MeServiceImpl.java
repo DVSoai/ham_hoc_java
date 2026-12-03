@@ -1,6 +1,10 @@
 package vn.hamhoc.user.service.impl;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.hamhoc.auth.repository.EmailAuthRepository;
+import vn.hamhoc.auth.repository.RefreshTokenRepository;
+import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.common.error.ApiException;
 import vn.hamhoc.common.error.ErrorCode;
 import vn.hamhoc.user.model.resp.MeResp;
@@ -22,9 +26,19 @@ public class MeServiceImpl implements MeService {
     private final MeRepository repository;
     private final HeartRegen heartRegen;
 
-    public MeServiceImpl(MeRepository repository, Clock clock) {
+    private final UserRepository users;
+    private final RefreshTokenRepository tokens;
+    private final Clock clock;
+    private final EmailAuthRepository emailAuth;
+
+    public MeServiceImpl(MeRepository repository, Clock clock, UserRepository users,
+                         RefreshTokenRepository tokens, EmailAuthRepository emailAuth) {
         this.repository = repository;
         this.heartRegen = new HeartRegen(clock);
+        this.users = users;
+        this.tokens = tokens;
+        this.clock = clock;
+        this.emailAuth = emailAuth;
     }
 
     @Override
@@ -53,5 +67,17 @@ public class MeServiceImpl implements MeService {
                 new MeResp.Wallet(
                         profile.gems(), hearts.hearts(), profile.heartsMax(), hearts.nextHeartAt())
         );
+    }
+
+    @Override
+    @Transactional
+    public void deleteMe(UUID userId) {
+        var now = clock.instant();
+        if (users.markDeleted(userId, now) != 1) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED);
+        }
+        emailAuth.deleteIdentities(userId);
+        emailAuth.deleteCodes(userId);
+        tokens.revokeAllForUser(userId, now);
     }
 }

@@ -5,8 +5,8 @@
 <mapper namespace="vn.hamhoc.auth.repository.UserRepository">
 
     <insert id="insert" parameterType="vn.hamhoc.auth.model.entity.UserEntity">
-        insert into users (id, role, is_guest, status, timezone, created_at)
-        values (#{id, jdbcType=OTHER}, #{role}, #{guest}, #{status}, #{timezone}, #{createdAt})
+        insert into users (id, role, is_guest, status, timezone, created_at, status_changed_at, updated_at)
+        values (#{id, jdbcType=OTHER}, #{role}, #{guest}, #{status}, #{timezone}, #{createdAt}, #{createdAt}, #{createdAt})
     </insert>
 
     <insert id="insertDefaultSettings">
@@ -36,5 +36,40 @@
         where id = #{userId, jdbcType=OTHER}
           and status = 'active'
     </update>
+
+    <select id="lockById" resultType="vn.hamhoc.auth.model.entity.UserEntity">
+        select id, role, is_guest, status, timezone, created_at
+        from users where id = #{userId, jdbcType=OTHER}
+        for update
+    </select>
+
+    <select id="lockByRefreshTokenHash" resultType="java.util.UUID">
+        select u.id from users u join refresh_tokens t on t.user_id = u.id
+        where t.token_hash = #{tokenHash} for update of u
+    </select>
+
+    <update id="markDeleted">
+        update users set status = 'deleted', deleted_at = #{now}, status_changed_at = #{now},
+            updated_at = #{now}, status_reason = null, locked_until = null,
+            email = null, password_hash = null, email_verified_at = null
+        where id = #{userId, jdbcType=OTHER} and status in ('active', 'locked')
+    </update>
+
+    <update id="lockAccount">
+        update users set status = 'locked', status_reason = #{reason}, locked_until = #{until},
+            status_changed_at = #{now}, updated_at = #{now}
+        where id = #{userId, jdbcType=OTHER} and status = 'active'
+    </update>
+
+    <update id="unlockAccount">
+        update users set status = 'active', status_reason = null, locked_until = null,
+            status_changed_at = #{now}, updated_at = #{now}
+        where id = #{userId, jdbcType=OTHER} and status = 'locked'
+        <if test="onlyExpired">and locked_until &lt;= #{now}</if>
+    </update>
+
+    <delete id="purgeDeleted">
+        delete from users where status = 'deleted' and deleted_at &lt; #{cutoff}
+    </delete>
 
 </mapper>
