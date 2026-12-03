@@ -132,3 +132,20 @@ $env:JAVA_TOOL_OPTIONS = '-Duser.timezone=UTC'
 ```
 
 Để chạy đủ test, bật Docker Desktop. Testcontainers tự khởi động PostgreSQL riêng cho test tích hợp. Nếu Docker không khả dụng, test tích hợp được ghi nhận là `Skipped`.
+
+### API email (BE-2)
+
+| API | Yêu cầu | Thành công |
+|---|---|---|
+| `POST /v1/auth/upgrade/email` | Bearer của khách và JSON `email`, `password` | 200, `id` giữ nguyên và `is_guest: false` |
+| `POST /v1/auth/login` | JSON `email`, `password` và header `X-Platform: android\|ios` | 200, `access_token`, `refresh_token`, `expires_in` |
+| `POST /v1/auth/forgot-password` | JSON `email` | 202 với cả email đã đăng ký và chưa đăng ký |
+| `POST /v1/auth/reset-password` | JSON `token`, `password` mới | 204 |
+| `POST /v1/auth/logout` | Bearer và JSON `refresh_token` của thiết bị, hoặc `all_devices: true` | 204 |
+| `DELETE /v1/me` | Bearer | 204, đánh dấu xóa và thu hồi toàn bộ phiên làm mới |
+
+Mật khẩu mới dài ít nhất 8 ký tự và tối đa 72 byte UTF-8. Link đặt lại mật khẩu dùng một lần, hết hạn sau 30 phút. Đặt lại mật khẩu thu hồi các refresh token cũ. Xóa tài khoản ghi `deleted_at` và giữ toàn bộ dữ liệu. Việc xóa hẳn sau 30 ngày do scheduler ở bước sau đảm nhiệm.
+
+SMTP lấy cấu hình Spring Mail qua `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` và tùy chọn xác thực/TLS. Đặt `HAMHOC_MAIL_FROM` và `HAMHOC_MAIL_RESET_URL` theo môi trường triển khai. Profile `local` ghi link vào log khi chưa có SMTP.
+
+`./mvnw verify` dùng Testcontainers với PostgreSQL 16 theo mặc định. Khi Docker không khả dụng, có thể chạy cùng bộ kiểm thử với một **database PostgreSQL 16 riêng cho test** bằng `HAMHOC_TEST_JDBC_URL`, `HAMHOC_TEST_DB_USER` và `HAMHOC_TEST_DB_PASSWORD`.

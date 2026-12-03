@@ -43,4 +43,14 @@
           and expires_at &gt; #{now}
     </update>
 
+    <select id="findDeviceForUser" resultType="java.util.UUID">
+        select device_id from refresh_tokens
+        where token_hash = #{tokenHash} and user_id = #{userId, jdbcType=OTHER}
+    </select>
+
+    <update id="revokeAllForUser">
+        update refresh_tokens set revoked_at = #{now}
+        where user_id = #{userId, jdbcType=OTHER} and revoked_at is null
+    </update>
+
 </mapper>

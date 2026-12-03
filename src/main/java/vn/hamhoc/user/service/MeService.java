@@ -7,4 +7,6 @@ import java.util.UUID;
 public interface MeService {
 
     MeResp getMe(UUID userId);
+
+    void deleteMe(UUID userId);
 }

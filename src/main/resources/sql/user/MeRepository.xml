@@ -27,7 +27,7 @@
         join user_settings s on s.user_id = u.id
         join user_stats st on st.user_id = u.id
         join wallets w on w.user_id = u.id
-        where u.id = #{userId, jdbcType=OTHER}
+        where u.id = #{userId, jdbcType=OTHER} and u.status = 'active'
     </select>
 
 </mapper>

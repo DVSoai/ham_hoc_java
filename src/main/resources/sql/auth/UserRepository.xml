@@ -37,4 +37,20 @@
           and status = 'active'
     </update>
 
+    <select id="lockById" resultType="vn.hamhoc.auth.model.entity.UserEntity">
+        select id, role, is_guest, status, timezone, created_at
+        from users where id = #{userId, jdbcType=OTHER}
+        for update
+    </select>
+
+    <select id="lockByRefreshTokenHash" resultType="java.util.UUID">
+        select u.id from users u join refresh_tokens t on t.user_id = u.id
+        where t.token_hash = #{tokenHash} for update of u
+    </select>
+
+    <update id="markDeleted">
+        update users set status = 'deleted', deleted_at = #{now}
+        where id = #{userId, jdbcType=OTHER} and status = 'active'
+    </update>
+
 </mapper>

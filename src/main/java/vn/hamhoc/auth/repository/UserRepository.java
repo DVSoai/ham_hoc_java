@@ -18,6 +18,12 @@ public interface UserRepository {
 
     int insertDefaultWallet(@Param("userId") UUID userId, @Param("now") Instant now);
 
+    UserEntity lockById(@Param("userId") UUID userId);
+
+    UUID lockByRefreshTokenHash(@Param("tokenHash") String tokenHash);
+
+    int markDeleted(@Param("userId") UUID userId, @Param("now") Instant now);
+
     UserEntity findById(@Param("userId") UUID userId);
 
     int updateLastActiveAt(@Param("userId") UUID userId, @Param("now") Instant now);

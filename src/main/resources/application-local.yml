@@ -1,3 +1,7 @@
 spring:
   config:
     import: optional:file:./.env[.properties]
+
+hamhoc:
+  mail:
+    log-reset-links: true

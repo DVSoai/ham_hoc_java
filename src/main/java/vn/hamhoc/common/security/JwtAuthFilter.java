@@ -10,6 +10,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import vn.hamhoc.auth.repository.UserRepository;
+
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
@@ -20,8 +22,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
 
-    public JwtAuthFilter(JwtService jwtService) {
+    private final UserRepository users;
+
+    public JwtAuthFilter(JwtService jwtService, UserRepository users) {
         this.jwtService = jwtService;
+        this.users = users;
     }
 
     @Override
@@ -35,7 +40,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (header != null && header.regionMatches(
                 true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
             String token = header.substring(BEARER_PREFIX.length());
-            jwtService.readAccessToken(token).ifPresent(this::authenticate);
+            jwtService.readAccessToken(token).ifPresent(claims -> {
+                var user = users.findById(claims.userId());
+                if (user != null && "active".equals(user.status())) {
+                    authenticate(new AuthUser(user.id(), user.role(), user.guest()));
+                }
+            });
         }
 
         filterChain.doFilter(request, response);

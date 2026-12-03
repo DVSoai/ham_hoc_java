@@ -1,11 +1,14 @@
 package vn.hamhoc.auth.service.impl;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.mockito.ArgumentCaptor;
 import vn.hamhoc.auth.model.entity.DeviceEntity;
 import vn.hamhoc.auth.model.entity.RefreshTokenEntity;
 import vn.hamhoc.auth.model.entity.UserEntity;
 import vn.hamhoc.auth.repository.DeviceRepository;
+import vn.hamhoc.auth.repository.EmailAuthRepository;
 import vn.hamhoc.auth.repository.RefreshTokenRepository;
 import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.common.config.JwtProperties;
@@ -50,7 +53,9 @@ class AuthServiceImplTest {
             tokens,
             jwt,
             new JwtProperties("a".repeat(32), "ham-hoc", Duration.ofMinutes(15), REFRESH_TTL),
-            Clock.fixed(NOW, ZoneOffset.UTC)
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(EmailAuthRepository.class), mock(PasswordEncoder.class),
+            mock(ApplicationEventPublisher.class)
     );
 
     @Test
@@ -104,6 +109,7 @@ class AuthServiceImplTest {
         var replacement = ArgumentCaptor.forClass(RefreshTokenEntity.class);
         var operations = inOrder(devices, tokens, users);
         String hash = RefreshTokenCodec.hash(RAW_TOKEN);
+        operations.verify(users).lockByRefreshTokenHash(hash);
         operations.verify(devices).lockByRefreshTokenHash(hash);
         operations.verify(tokens).findByHashForUpdate(hash);
         operations.verify(users).findById(USER_ID);
@@ -128,7 +134,8 @@ class AuthServiceImplTest {
                         assertThat(exception.errorCode()).isEqualTo(ErrorCode.REFRESH_INVALID));
 
         verify(tokens, never()).insert(any());
-        verifyNoInteractions(users, jwt);
+        verify(users, never()).findById(any());
+        verifyNoInteractions(jwt);
     }
 
     @Test
@@ -141,11 +148,13 @@ class AuthServiceImplTest {
 
         verify(tokens).revokeAllActiveForDevice(DEVICE_ID, NOW);
         verify(tokens, never()).insert(any());
-        verifyNoInteractions(users, jwt);
+        verify(users, never()).findById(any());
+        verifyNoInteractions(jwt);
     }
 
     private void stubCurrentToken(Instant expiresAt, Instant revokedAt) {
         String hash = RefreshTokenCodec.hash(RAW_TOKEN);
+        when(users.lockByRefreshTokenHash(hash)).thenReturn(USER_ID);
         when(devices.lockByRefreshTokenHash(hash)).thenReturn(DEVICE_ID);
         when(tokens.findByHashForUpdate(hash)).thenReturn(new RefreshTokenEntity(
                 TOKEN_ID, USER_ID, DEVICE_ID, hash, expiresAt,

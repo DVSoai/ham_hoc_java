@@ -10,6 +10,11 @@ spring:
     default-property-inclusion: non_null
   flyway:
     enabled: true
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
 mybatis:
   mapper-locations: classpath:sql/**/*.xml

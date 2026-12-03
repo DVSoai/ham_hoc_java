@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vn.hamhoc.auth.repository.EmailAuthRepository">
+    <select id="findCredential" resultType="vn.hamhoc.auth.repository.EmailAuthRepository$Credential">
+        select u.id as user_id, u.password_hash
+        from user_identities i
+        join users u on u.id = i.user_id
+        where i.provider = 'email' and i.provider_uid = #{email}
+          and u.status = 'active' and not u.is_guest and u.password_hash is not null
+    </select>
+
+    <update id="upgradeGuest">
+        update users
+        set email = #{email}, password_hash = #{passwordHash}, is_guest = false
+        where id = #{userId, jdbcType=OTHER} and status = 'active' and is_guest
+    </update>
+
+    <insert id="insertIdentity">
+        insert into user_identities (id, user_id, provider, provider_uid, email)
+        values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, 'email', #{email}, #{email})
+    </insert>
+
+    <insert id="insertReset">
+        insert into password_resets (id, user_id, token_hash, expires_at)
+        values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, #{tokenHash}, #{expiresAt})
+    </insert>
+
+    <select id="findResetUser" resultType="java.util.UUID">
+        select user_id from password_resets where token_hash = #{tokenHash}
+    </select>
+
+    <update id="consumeReset">
+        update password_resets set used_at = #{now}
+        where user_id = #{userId, jdbcType=OTHER} and token_hash = #{tokenHash}
+          and used_at is null and expires_at &gt; #{now}
+    </update>
+
+    <update id="invalidateResets">
+        update password_resets set used_at = #{now}
+        where user_id = #{userId, jdbcType=OTHER} and used_at is null
+    </update>
+
+    <update id="updatePassword">
+        update users set password_hash = #{passwordHash}
+        where id = #{userId, jdbcType=OTHER} and status = 'active'
+    </update>
+</mapper>

@@ -20,6 +20,10 @@ public interface RefreshTokenRepository {
             @Param("now") Instant now
     );
 
+    UUID findDeviceForUser(@Param("tokenHash") String tokenHash, @Param("userId") UUID userId);
+
+    int revokeAllForUser(@Param("userId") UUID userId, @Param("now") Instant now);
+
     int revokeAllActiveForDevice(
             @Param("deviceId") UUID deviceId,
             @Param("now") Instant now

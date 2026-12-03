@@ -12,6 +12,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.common.error.ErrorCode;
 
 @Configuration(proxyBeanMethods = false)
@@ -34,6 +35,7 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
+            UserRepository users,
             AuthenticationEntryPoint authenticationEntryPoint,
             AccessDeniedHandler accessDeniedHandler
     ) throws Exception {
@@ -48,9 +50,10 @@ public class SecurityConfig {
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
-                .addFilterBefore(new JwtAuthFilter(jwtService), AnonymousAuthenticationFilter.class)
+                .addFilterBefore(new JwtAuthFilter(jwtService, users), AnonymousAuthenticationFilter.class)
                 .authorizeHttpRequests(routes -> routes
-                        .requestMatchers(HttpMethod.POST, "/v1/auth/guest", "/v1/auth/refresh")
+                        .requestMatchers("/v1/auth/guest", "/v1/auth/refresh",
+                                "/v1/auth/login", "/v1/auth/forgot-password", "/v1/auth/reset-password")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
