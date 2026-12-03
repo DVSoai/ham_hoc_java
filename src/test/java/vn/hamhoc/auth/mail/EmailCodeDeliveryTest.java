@@ -11,18 +11,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class PasswordResetDeliveryTest {
+class EmailCodeDeliveryTest {
 
     @Test
-    void sendsResetLinkViaConfiguredMailSender() {
+    void sendsSixDigitCodeViaConfiguredMailSender() {
         @SuppressWarnings("unchecked")
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
         var sender = mock(JavaMailSender.class);
         when(provider.getIfAvailable()).thenReturn(sender);
-        var delivery = new PasswordResetDelivery(
-                provider, "support@example.com", "https://example.com/reset?source=email", false);
+        var delivery = new EmailCodeDelivery(
+                provider, "support@example.com");
 
-        var event = new PasswordResetDelivery.Requested("learner@example.com", "secret-reset-token");
+        var event = new EmailCodeDelivery.Requested("learner@example.com", "012345", "reset");
         delivery.deliver(event);
 
         var captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
@@ -30,7 +30,7 @@ class PasswordResetDeliveryTest {
         assertThat(captor.getValue().getFrom()).isEqualTo("support@example.com");
         assertThat(captor.getValue().getTo()).containsExactly("learner@example.com");
         assertThat(captor.getValue().getText())
-                .contains("https://example.com/reset?source=email&token=secret-reset-token");
-        assertThat(event.toString()).doesNotContain(event.token(), event.email());
+                .contains("012345");
+        assertThat(event.toString()).doesNotContain(event.code(), event.email());
     }
 }

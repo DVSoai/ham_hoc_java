@@ -2,6 +2,7 @@ package vn.hamhoc.user.service.impl;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.hamhoc.auth.repository.EmailAuthRepository;
 import vn.hamhoc.auth.repository.RefreshTokenRepository;
 import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.common.error.ApiException;
@@ -28,14 +29,16 @@ public class MeServiceImpl implements MeService {
     private final UserRepository users;
     private final RefreshTokenRepository tokens;
     private final Clock clock;
+    private final EmailAuthRepository emailAuth;
 
     public MeServiceImpl(MeRepository repository, Clock clock, UserRepository users,
-                         RefreshTokenRepository tokens) {
+                         RefreshTokenRepository tokens, EmailAuthRepository emailAuth) {
         this.repository = repository;
         this.heartRegen = new HeartRegen(clock);
         this.users = users;
         this.tokens = tokens;
         this.clock = clock;
+        this.emailAuth = emailAuth;
     }
 
     @Override
@@ -73,6 +76,9 @@ public class MeServiceImpl implements MeService {
         if (users.markDeleted(userId, now) != 1) {
             throw new ApiException(ErrorCode.UNAUTHORIZED);
         }
+        emailAuth.deleteEmailIdentity(userId);
+        emailAuth.invalidateCodes(userId, "verify", now);
+        emailAuth.invalidateCodes(userId, "reset", now);
         tokens.revokeAllForUser(userId, now);
     }
 }

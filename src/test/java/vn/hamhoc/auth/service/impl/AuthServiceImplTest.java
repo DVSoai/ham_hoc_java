@@ -9,6 +9,7 @@ import vn.hamhoc.auth.model.entity.RefreshTokenEntity;
 import vn.hamhoc.auth.model.entity.UserEntity;
 import vn.hamhoc.auth.repository.DeviceRepository;
 import vn.hamhoc.auth.repository.EmailAuthRepository;
+import vn.hamhoc.auth.repository.LoginAttemptRepository;
 import vn.hamhoc.auth.repository.RefreshTokenRepository;
 import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.common.config.JwtProperties;
@@ -54,7 +55,7 @@ class AuthServiceImplTest {
             jwt,
             new JwtProperties("a".repeat(32), "ham-hoc", Duration.ofMinutes(15), REFRESH_TTL),
             Clock.fixed(NOW, ZoneOffset.UTC),
-            mock(EmailAuthRepository.class), mock(PasswordEncoder.class),
+            mock(EmailAuthRepository.class), mock(LoginAttemptRepository.class), mock(PasswordEncoder.class),
             mock(ApplicationEventPublisher.class)
     );
 

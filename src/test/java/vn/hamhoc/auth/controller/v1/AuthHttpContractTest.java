@@ -202,18 +202,28 @@ class AuthHttpContractTest {
         UUID userId = authenticate();
         mvc.perform(post("/v1/auth/upgrade/email").header("Authorization", "Bearer test-access")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isAccepted());
+        verify(authService).upgradeEmail(userId, "person@example.com", "password1");
+
+        mvc.perform(post("/v1/auth/upgrade/email/verify").header("Authorization", "Bearer test-access")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"code":"012345"}
+                                """))
                 .andExpect(status().isOk())
                 .andExpect(content().json("""
                         {"id":"%s","is_guest":false}
                         """.formatted(userId), JsonCompareMode.STRICT));
-        verify(authService).upgradeEmail(userId, "person@example.com", "password1");
+        verify(authService).verifyUpgradeEmail(userId, "012345");
+        mvc.perform(post("/v1/auth/upgrade/email/resend").header("Authorization", "Bearer test-access"))
+                .andExpect(status().isAccepted());
+        verify(authService).resendUpgradeEmail(userId);
     }
 
     @Test
     void loginUsesPublicTokenContractAndMapsInvalidCredentials() throws Exception {
-        when(authService.login("person@example.com", "password1", "ios", null))
+        when(authService.login("person@example.com", "password1", "ios", null, "127.0.0.1"))
                 .thenReturn(new TokenResp("access", "refresh", 900));
-        when(authService.login("person@example.com", "wrong", "ios", null))
+        when(authService.login("person@example.com", "wrong", "ios", null, "127.0.0.1"))
                 .thenThrow(new ApiException(ErrorCode.INVALID_CREDENTIALS));
         mvc.perform(post("/v1/auth/login").header("X-Platform", "ios")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -247,14 +257,14 @@ class AuthHttpContractTest {
 
         mvc.perform(post("/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"token":"token","password":"password1"}
+                                {"email":"person@example.com","code":"012345","password":"password1"}
                                 """))
                 .andExpect(status().isNoContent());
-        verify(authService).resetPassword("token", "password1");
+        verify(authService).resetPassword("person@example.com", "012345", "password1");
 
         mvc.perform(post("/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"token":" ","password":"password1"}
+                                {"email":"person@example.com","code":" ","password":"password1"}
                                 """))
                 .andExpect(status().isUnprocessableContent());
     }

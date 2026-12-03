@@ -18,9 +18,10 @@ import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import vn.hamhoc.auth.mail.PasswordResetDelivery;
+import vn.hamhoc.auth.mail.EmailCodeDelivery;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -87,9 +88,11 @@ class HamHocApplicationTests {
         Boolean migrationApplied = jdbc.queryForObject("""
                 select success
                 from public.flyway_schema_history
-                where version = '1'
+                where version = '3'
                 """, Boolean.class);
         assertThat(migrationApplied).isTrue();
+        assertThat(jdbc.queryForObject(
+                "select to_regclass('public.password_resets') is null", Boolean.class)).isTrue();
 
         byte[] guestBody = mvc.perform(post("/v1/auth/guest")
                         .header("X-Platform", "android")
@@ -127,37 +130,100 @@ class HamHocApplicationTests {
     }
 
     @Test
-    void emailUpgradePreservesProgressAndEmailConflictDoesNotMergeGuests() throws Exception {
+    void onlyVerifiedEmailsAreUniqueAndUpgradePreservesProgress() throws Exception {
         var owner = createGuest();
-        String ownerId = owner.get("user").get("id").stringValue();
+        var other = createGuest();
+        String ownerId = userId(owner);
+        String otherId = userId(other);
         jdbc.update("update user_stats set total_xp = 45 where user_id = ?::uuid", ownerId);
         String email = "owner@example.com";
-        upgrade(owner, "OWNER@example.com").andExpect(status().isOk())
+        var ownerCode = startUpgrade(owner, "OWNER@example.com");
+        checkProfileForGuestWithProgress(owner, 45);
+        login(email, PASSWORD).andExpect(status().isUnauthorized());
+        events.clear();
+        forgot(email).andExpect(status().isAccepted());
+        assertThat(events.stream(EmailCodeDelivery.Requested.class)).isEmpty();
+
+        ageLastSend(ownerId);
+        var otherCode = startUpgrade(other, email);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from users where email = ? and email_verified_at is null
+                """, Integer.class, email)).isEqualTo(2);
+        verifyUpgrade(owner, ownerCode)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(ownerId))
                 .andExpect(jsonPath("$.is_guest").value(false));
-
-        mvc.perform(get("/v1/me").header("Authorization", bearer(owner)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.is_guest").value(false))
-                .andExpect(jsonPath("$.stats.total_xp").value(45));
         assertThat(jdbc.queryForObject("""
-                select password_hash from users where id = ?::uuid
-                """, String.class, ownerId)).startsWith("$2").isNotEqualTo(PASSWORD);
+                select email_verified_at is not null and password_hash like '$2%'
+                from users where id = ?::uuid
+                """, Boolean.class, ownerId)).isTrue();
         assertThat(jdbc.queryForObject("""
                 select provider_uid from user_identities where user_id = ?::uuid
                 """, String.class, ownerId)).isEqualTo(email);
-
-        var other = createGuest();
-        upgrade(other, email).andExpect(status().isConflict())
+        verifyUpgrade(owner, ownerCode).andExpect(status().isConflict());
+        verifyUpgrade(other, otherCode).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("identity_in_use"));
-        checkProfile(other.get("access_token").stringValue(),
-                other.get("user").get("id").stringValue());
+        checkProfileForGuestWithProgress(other, 0);
+        assertThat(jdbc.queryForObject("""
+                select count(*) from user_identities where user_id = ?::uuid
+                """, Integer.class, otherId)).isZero();
+        mvc.perform(get("/v1/me").header("Authorization", bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stats.total_xp").value(45));
+    }
+
+    @Test
+    void expiredAndExhaustedVerificationCodesCannotUpgrade() throws Exception {
+        var guest = createGuest();
+        String id = userId(guest);
+        String code = startUpgrade(guest, "verify-attempts@example.com");
+        assertThat(jdbc.queryForObject("""
+                select code_hash from email_codes where user_id = ?::uuid
+                """, String.class, id)).hasSize(64).isNotEqualTo(code);
+
+        String wrongCode = code.equals("000000") ? "999999" : "000000";
+        for (int attempt = 0; attempt < 5; attempt++) {
+            verifyUpgrade(guest, wrongCode).andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.error.code").value("verification_code_invalid"));
+        }
+        assertThat(jdbc.queryForObject("""
+                select attempts = 5 and used_at is not null from email_codes where user_id = ?::uuid
+                """, Boolean.class, id)).isTrue();
+        verifyUpgrade(guest, code).andExpect(status().isUnauthorized());
+
+        ageLastSend(id);
+        events.clear();
+        resend(guest).andExpect(status().isAccepted());
+        String replacement = sentCode("verify");
+        jdbc.update("update email_codes set expires_at = now() - interval '1 second' where user_id = ?::uuid",
+                id);
+        verifyUpgrade(guest, replacement).andExpect(status().isUnauthorized());
+        checkProfileForGuestWithProgress(guest, 0);
+    }
+
+    @Test
+    void resendLimitsApplyAcrossAccountsAndAcrossEmailChanges() throws Exception {
+        var guest = createGuest();
+        var other = createGuest();
+        String email = "resend@example.com";
+        startUpgrade(guest, email);
+        resend(guest).andExpect(status().isTooManyRequests());
+        upgrade(other, email).andExpect(status().isTooManyRequests());
+
+        for (int send = 2; send <= 5; send++) {
+            ageLastSend(userId(guest));
+            resend(guest).andExpect(status().isAccepted());
+        }
+        ageLastSend(userId(guest));
+        resend(guest).andExpect(status().isTooManyRequests());
+        upgrade(guest, "resend-other@example.com").andExpect(status().isTooManyRequests());
+        upgrade(other, email).andExpect(status().isTooManyRequests());
     }
 
     @Test
     void emailLoginReturnsRotatableSessionAndWrongOrUnknownCredentialsMatch() throws Exception {
         var guest = createGuest();
-        upgrade(guest, "login@example.com").andExpect(status().isOk());
+        register(guest, "login@example.com");
         var tokens = read(login("LOGIN@example.com", PASSWORD)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.expires_in").value(900)));
         refresh(tokens.get("refresh_token").stringValue()).andExpect(status().isOk());
@@ -172,40 +238,69 @@ class HamHocApplicationTests {
     }
 
     @Test
-    void passwordResetHidesUnknownEmailExpiresAndConsumesTokenOnlyOnce() throws Exception {
+    void passwordResetHidesUnknownEmailExpiresAndConsumesCodeOnlyOnce() throws Exception {
         var guest = createGuest();
         String email = "reset@example.com";
-        upgrade(guest, email).andExpect(status().isOk());
+        register(guest, email);
+        events.clear();
         forgot("nobody@example.com").andExpect(status().isAccepted());
-        assertThat(events.stream(PasswordResetDelivery.Requested.class)).isEmpty();
+        assertThat(events.stream(EmailCodeDelivery.Requested.class)).isEmpty();
         forgot(email).andExpect(status().isAccepted());
-        var expired = events.stream(PasswordResetDelivery.Requested.class).findFirst().orElseThrow();
+        String expired = sentCode("reset");
         jdbc.update("""
-                update password_resets set expires_at = now() - interval '1 second'
-                where user_id = ?::uuid
-                """, guest.get("user").get("id").stringValue());
-        reset(expired.token()).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("reset_token_invalid"));
+                update email_codes set expires_at = now() - interval '1 second',
+                    created_at = now() - interval '61 seconds'
+                where user_id = ?::uuid and purpose = 'reset'
+                """, userId(guest));
+        reset(email, expired).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("reset_code_invalid"));
 
         events.clear();
         forgot(email).andExpect(status().isAccepted());
-        var request = events.stream(PasswordResetDelivery.Requested.class).findFirst().orElseThrow();
+        String code = sentCode("reset");
         assertThat(jdbc.queryForObject("""
-                select token_hash from password_resets where user_id = ?::uuid and used_at is null
-                """, String.class, guest.get("user").get("id").stringValue()))
-                .hasSize(64).isNotEqualTo(request.token());
-        reset(request.token()).andExpect(status().isNoContent());
-        reset(request.token()).andExpect(status().isUnauthorized());
+                select code_hash from email_codes where user_id = ?::uuid and purpose = 'reset' and used_at is null
+                """, String.class, userId(guest))).hasSize(64).isNotEqualTo(code);
+        reset(email, code).andExpect(status().isNoContent());
+        reset(email, code).andExpect(status().isUnauthorized());
         login(email, PASSWORD).andExpect(status().isUnauthorized());
         login(email, NEW_PASSWORD).andExpect(status().isOk());
         refresh(guest.get("refresh_token").stringValue()).andExpect(status().isUnauthorized());
     }
 
     @Test
+    void loginThrottlesOnEmailAcrossIpsAndOnPeerIpAcrossEmails() throws Exception {
+        String email = "rate@example.com";
+        var guest = createGuest();
+        register(guest, email);
+        for (int index = 1; index <= 10; index++) {
+            loginFrom(email, "wrong", "192.0.2." + index)
+                    .andExpect(index == 10 ? status().isTooManyRequests() : status().isUnauthorized());
+        }
+        loginFrom(email, PASSWORD, "192.0.2.201").andExpect(status().isTooManyRequests());
+        jdbc.update("""
+                update login_attempts set locked_until = now() - interval '1 second'
+                where scope = 'email' and subject = ?
+                """, email);
+        loginFrom(email, PASSWORD, "192.0.2.201").andExpect(status().isOk());
+
+        for (int index = 1; index <= 10; index++) {
+            loginFrom("unknown" + index + "@example.com", "wrong", "198.51.100.20")
+                    .andExpect(index == 10 ? status().isTooManyRequests() : status().isUnauthorized());
+        }
+        loginFrom(email, PASSWORD, "198.51.100.20").andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("too_many_requests"));
+        assertThat(jdbc.queryForObject("""
+                select locked_until > now() + interval '14 minutes'
+                from login_attempts where scope = 'ip' and subject = '198.51.100.20'
+                """, Boolean.class)).isTrue();
+    }
+
+    @Test
     void logoutRevokesOnlyOwnedDeviceOrAllOwnedDevices() throws Exception {
         var guest = createGuest();
         String email = "logout@example.com";
-        upgrade(guest, email).andExpect(status().isOk());
+        register(guest, email);
         var first = read(login(email, PASSWORD).andExpect(status().isOk()));
         var second = read(login(email, PASSWORD).andExpect(status().isOk()));
         var stranger = createGuest();
@@ -228,7 +323,7 @@ class HamHocApplicationTests {
     void accountDeletionRevokesSessionsAndRetainsAccountData() throws Exception {
         var guest = createGuest();
         String email = "delete@example.com";
-        upgrade(guest, email).andExpect(status().isOk());
+        register(guest, email);
         String userId = guest.get("user").get("id").stringValue();
         var other = read(login(email, PASSWORD).andExpect(status().isOk()));
         jdbc.update("update user_stats set total_xp = 25 where user_id = ?::uuid", userId);
@@ -237,6 +332,7 @@ class HamHocApplicationTests {
 
         assertThat(jdbc.queryForObject("""
                 select status = 'deleted' and deleted_at is not null
+                    and email is null and password_hash is null and email_verified_at is null
                 from users where id = ?::uuid
                 """, Boolean.class, userId)).isTrue();
         assertThat(jdbc.queryForObject("""
@@ -244,12 +340,16 @@ class HamHocApplicationTests {
                 """, Integer.class, userId)).isEqualTo(25);
         assertThat(jdbc.queryForObject("""
                 select count(*) from user_identities where user_id = ?::uuid
-                """, Integer.class, userId)).isEqualTo(1);
+                """, Integer.class, userId)).isZero();
         login(email, PASSWORD).andExpect(status().isUnauthorized());
         refresh(guest.get("refresh_token").stringValue()).andExpect(status().isUnauthorized());
         refresh(other.get("refresh_token").stringValue()).andExpect(status().isUnauthorized());
         mvc.perform(get("/v1/me").header("Authorization", bearer(other)))
                 .andExpect(status().isUnauthorized());
+        var replacement = createGuest();
+        register(replacement, email);
+        assertThat(userId(replacement)).isNotEqualTo(userId);
+        login(email, PASSWORD).andExpect(status().isOk());
     }
 
     private JsonNode createGuest() throws Exception {
@@ -263,8 +363,59 @@ class HamHocApplicationTests {
                 .content(jsonMapper.writeValueAsBytes(Map.of("email", email, "password", PASSWORD))));
     }
 
+    private String startUpgrade(JsonNode guest, String email) throws Exception {
+        events.clear();
+        upgrade(guest, email).andExpect(status().isAccepted());
+        return sentCode("verify");
+    }
+
+    private void register(JsonNode guest, String email) throws Exception {
+        verifyUpgrade(guest, startUpgrade(guest, email)).andExpect(status().isOk());
+    }
+
+    private String sentCode(String purpose) {
+        String code = events.stream(EmailCodeDelivery.Requested.class)
+                .filter(event -> event.purpose().equals(purpose)).findFirst().orElseThrow().code();
+        assertThat(code).matches("[0-9]{6}");
+        return code;
+    }
+
+    private void ageLastSend(String userId) {
+        jdbc.update("""
+                update email_codes set created_at = created_at - interval '61 seconds'
+                where user_id = ?::uuid
+                """, userId);
+    }
+
+    private ResultActions verifyUpgrade(JsonNode guest, String code) throws Exception {
+        return mvc.perform(post("/v1/auth/upgrade/email/verify").header("Authorization", bearer(guest))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsBytes(Map.of("code", code))));
+    }
+
+    private ResultActions resend(JsonNode guest) throws Exception {
+        return mvc.perform(post("/v1/auth/upgrade/email/resend").header("Authorization", bearer(guest)));
+    }
+
+    private void checkProfileForGuestWithProgress(JsonNode guest, int xp) throws Exception {
+        mvc.perform(get("/v1/me").header("Authorization", bearer(guest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.is_guest").value(true))
+                .andExpect(jsonPath("$.stats.total_xp").value(xp));
+    }
+
+    private static String userId(JsonNode guest) {
+        return guest.get("user").get("id").stringValue();
+    }
+
     private ResultActions login(String email, String password) throws Exception {
+        return loginFrom(email, password, "203.0.113." + Math.floorMod(email.hashCode(), 200));
+    }
+
+    private ResultActions loginFrom(String email, String password, String ip) throws Exception {
         return mvc.perform(post("/v1/auth/login").header("X-Platform", "ios")
+                .header("X-Forwarded-For", UUID.randomUUID().toString())
+                .with(request -> { request.setRemoteAddr(ip); return request; })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsBytes(Map.of("email", email, "password", password))));
     }
@@ -274,9 +425,9 @@ class HamHocApplicationTests {
                 .content(jsonMapper.writeValueAsBytes(Map.of("email", email))));
     }
 
-    private ResultActions reset(String token) throws Exception {
+    private ResultActions reset(String email, String code) throws Exception {
         return mvc.perform(post("/v1/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsBytes(Map.of("token", token, "password", NEW_PASSWORD))));
+                .content(jsonMapper.writeValueAsBytes(Map.of("email", email, "code", code, "password", NEW_PASSWORD))));
     }
 
     private ResultActions logout(JsonNode session, Map<String, ?> body) throws Exception {

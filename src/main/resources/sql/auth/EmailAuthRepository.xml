@@ -2,18 +2,29 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="vn.hamhoc.auth.repository.EmailAuthRepository">
-    <select id="findCredential" resultType="vn.hamhoc.auth.repository.EmailAuthRepository$Credential">
+    <select id="findCredential" flushCache="true" useCache="false" resultType="vn.hamhoc.auth.repository.EmailAuthRepository$Credential">
         select u.id as user_id, u.password_hash
         from user_identities i
         join users u on u.id = i.user_id
         where i.provider = 'email' and i.provider_uid = #{email}
           and u.status = 'active' and not u.is_guest and u.password_hash is not null
+          and u.email_verified_at is not null
     </select>
 
-    <update id="upgradeGuest">
-        update users
-        set email = #{email}, password_hash = #{passwordHash}, is_guest = false
+    <update id="stageUpgrade">
+        update users set email = #{email}, password_hash = #{passwordHash}
         where id = #{userId, jdbcType=OTHER} and status = 'active' and is_guest
+    </update>
+
+    <select id="pendingEmail" resultType="string">
+        select email from users where id = #{userId, jdbcType=OTHER}
+          and is_guest and email_verified_at is null and password_hash is not null
+    </select>
+
+    <update id="verifyEmail">
+        update users set email_verified_at = #{now}, is_guest = false
+        where id = #{userId, jdbcType=OTHER} and status = 'active' and is_guest
+          and email = #{email} and email_verified_at is null
     </update>
 
     <insert id="insertIdentity">
@@ -21,28 +32,51 @@
         values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, 'email', #{email}, #{email})
     </insert>
 
-    <insert id="insertReset">
-        insert into password_resets (id, user_id, token_hash, expires_at)
-        values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, #{tokenHash}, #{expiresAt})
-    </insert>
-
-    <select id="findResetUser" resultType="java.util.UUID">
-        select user_id from password_resets where token_hash = #{tokenHash}
+    <select id="lockSendAddress" resultType="int">
+        select count(*)::int
+        from (select pg_advisory_xact_lock(hashtextextended('email-send:' || #{purpose} || ':' || #{email}, 0))) locked
     </select>
 
-    <update id="consumeReset">
-        update password_resets set used_at = #{now}
-        where user_id = #{userId, jdbcType=OTHER} and token_hash = #{tokenHash}
-          and used_at is null and expires_at &gt; #{now}
+    <select id="canSend" resultType="boolean">
+        select count(*) filter (where user_id = #{userId, jdbcType=OTHER}) &lt; 5
+           and count(*) filter (where email = #{email}) &lt; 5
+           and count(*) filter (where created_at &gt; #{minuteAgo}
+               and exists (select 1 from users u where u.id = email_codes.user_id and u.status &lt;&gt; 'deleted')) = 0
+        from email_codes
+        where purpose = #{purpose} and created_at &gt; #{hourAgo}
+          and (user_id = #{userId, jdbcType=OTHER} or email = #{email})
+    </select>
+
+    <insert id="insertCode">
+        insert into email_codes (id, user_id, email, purpose, code_hash, expires_at, created_at)
+        values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, #{email}, #{purpose},
+                #{codeHash}, #{expiresAt}, #{now})
+    </insert>
+
+    <select id="findCurrentCode" resultType="vn.hamhoc.auth.repository.EmailAuthRepository$EmailCode">
+        select id, email, code_hash, expires_at from email_codes
+        where user_id = #{userId, jdbcType=OTHER} and purpose = #{purpose}
+          and used_at is null and attempts &lt; 5
+        order by created_at desc limit 1
+    </select>
+
+    <update id="failCode">
+        update email_codes set attempts = attempts + 1,
+            used_at = case when attempts = 4 then #{now} else used_at end
+        where id = #{id, jdbcType=OTHER} and used_at is null and attempts &lt; 5
     </update>
 
-    <update id="invalidateResets">
-        update password_resets set used_at = #{now}
-        where user_id = #{userId, jdbcType=OTHER} and used_at is null
+    <update id="invalidateCodes">
+        update email_codes set used_at = #{now}
+        where user_id = #{userId, jdbcType=OTHER} and purpose = #{purpose} and used_at is null
     </update>
 
     <update id="updatePassword">
         update users set password_hash = #{passwordHash}
         where id = #{userId, jdbcType=OTHER} and status = 'active'
     </update>
+
+    <delete id="deleteEmailIdentity">
+        delete from user_identities where user_id = #{userId, jdbcType=OTHER} and provider = 'email'
+    </delete>
 </mapper>

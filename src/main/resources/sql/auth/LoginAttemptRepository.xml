@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="vn.hamhoc.auth.repository.LoginAttemptRepository">
+    <select id="lock" resultType="int">
+        select count(*)::int
+        from (select pg_advisory_xact_lock(hashtextextended('login:' || #{scope} || ':' || #{subject}, 0))) locked
+    </select>
+
+    <select id="isLocked" resultType="boolean">
+        select exists (
+            select 1 from login_attempts
+            where scope = #{scope} and subject = #{subject} and locked_until &gt; #{now}
+        )
+    </select>
+
+    <select id="fail" resultType="boolean" affectData="true" flushCache="true">
+        insert into login_attempts (scope, subject, failed_attempts, window_started_at)
+        values (#{scope}, #{subject}, 1, #{now})
+        on conflict (scope, subject) do update
+        set failed_attempts = case
+                when login_attempts.locked_until is not null
+                  or login_attempts.window_started_at &lt;= #{windowStart} then 1
+                else login_attempts.failed_attempts + 1 end,
+            window_started_at = case
+                when login_attempts.locked_until is not null
+                  or login_attempts.window_started_at &lt;= #{windowStart} then #{now}
+                else login_attempts.window_started_at end,
+            locked_until = case
+                when login_attempts.locked_until is null
+                  and login_attempts.window_started_at &gt; #{windowStart}
+                  and login_attempts.failed_attempts = 9 then cast(#{lockUntil} as timestamptz)
+                else null end
+        returning locked_until is not null
+    </select>
+
+    <delete id="clearEmail">
+        delete from login_attempts where scope = 'email' and subject = #{email}
+    </delete>
+</mapper>

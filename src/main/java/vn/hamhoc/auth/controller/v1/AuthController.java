@@ -1,5 +1,6 @@
 package vn.hamhoc.auth.controller.v1;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -44,21 +45,38 @@ public class AuthController {
     }
 
     @PostMapping("/upgrade/email")
-    public GuestResp.GuestUser upgradeEmail(
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void upgradeEmail(
             @AuthenticationPrincipal AuthUser user,
             @Valid @RequestBody EmailAuthReq.Upgrade request
     ) {
         authService.upgradeEmail(user.userId(), request.email(), request.password());
+    }
+
+    @PostMapping("/upgrade/email/verify")
+    public GuestResp.GuestUser verifyUpgradeEmail(
+            @AuthenticationPrincipal AuthUser user,
+            @Valid @RequestBody EmailAuthReq.Verification request
+    ) {
+        authService.verifyUpgradeEmail(user.userId(), request.code());
         return new GuestResp.GuestUser(user.userId(), false);
+    }
+
+    @PostMapping("/upgrade/email/resend")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void resendUpgradeEmail(@AuthenticationPrincipal AuthUser user) {
+        authService.resendUpgradeEmail(user.userId());
     }
 
     @PostMapping("/login")
     public TokenResp login(
             @Valid @RequestBody EmailAuthReq.Login request,
+            HttpServletRequest servletRequest,
             @RequestHeader(value = "X-Platform", required = false) String platform,
             @RequestHeader(value = "X-App-Version", required = false) String appVersion
     ) {
-        return authService.login(request.email(), request.password(), platform, appVersion);
+        return authService.login(request.email(), request.password(), platform, appVersion,
+                servletRequest.getRemoteAddr());
     }
 
     @PostMapping("/forgot-password")
@@ -70,7 +88,7 @@ public class AuthController {
     @PostMapping("/reset-password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody EmailAuthReq.Reset request) {
-        authService.resetPassword(request.token(), request.password());
+        authService.resetPassword(request.email(), request.code(), request.password());
     }
 
     @PostMapping("/logout")

@@ -13,11 +13,15 @@ public interface AuthService {
 
     void upgradeEmail(UUID userId, String email, String password);
 
-    TokenResp login(String email, String password, String platform, String appVersion);
+    void verifyUpgradeEmail(UUID userId, String code);
+
+    void resendUpgradeEmail(UUID userId);
+
+    TokenResp login(String email, String password, String platform, String appVersion, String remoteAddress);
 
     void forgotPassword(String email);
 
-    void resetPassword(String token, String password);
+    void resetPassword(String email, String code, String password);
 
     void logout(UUID userId, String refreshToken, boolean allDevices);
 }
