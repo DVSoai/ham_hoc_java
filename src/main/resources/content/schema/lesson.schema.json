@@ -1,0 +1,576 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hamhoc.app/schema/v1/lesson.schema.json",
+  "title": "Ham Học — một bài học (lesson)",
+  "description": "Một file lesson_XX.json = một bài trong Lesson Player. Thêm bài mới chỉ cần thêm file này + một dòng trong unit.json, không sửa Dart. Sau này mỗi phần tử exercises là một dòng content.exercises (type + payload jsonb), kiểm bằng pg_jsonschema với chính file này.",
+  "type": "object",
+  "required": ["schema_version", "id", "course", "level", "unit", "order", "kind", "title", "estimated_minutes", "exercises"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": 1 },
+    "id": {
+      "type": "string",
+      "pattern": "^vi-(ko|en|zh|ja)\\.l[0-3]\\.u[0-9]+\\.l[0-9]{2}$"
+    },
+    "course": { "$ref": "common.schema.json#/$defs/courseCode" },
+    "level": { "$ref": "common.schema.json#/$defs/level" },
+    "unit": { "type": "integer", "minimum": 1 },
+    "order": { "type": "integer", "minimum": 1 },
+    "kind": {
+      "type": "string",
+      "enum": ["alphabet", "vocabulary", "grammar", "dialogue", "practice", "review", "checkpoint"]
+    },
+    "title": { "$ref": "common.schema.json#/$defs/localizedText" },
+    "estimated_minutes": { "type": "integer", "minimum": 1, "maximum": 20 },
+    "introduces": {
+      "description": "Id các từ/ký hiệu MỚI của bài. Khi xong bài, các id này vào hàng ôn SRS và được tính 'số từ mới'.",
+      "type": "array",
+      "items": { "$ref": "common.schema.json#/$defs/itemId" },
+      "uniqueItems": true
+    },
+    "retry_wrong": {
+      "description": "Câu sai được hỏi lại cuối bài (mặc định true).",
+      "type": "boolean",
+      "default": true
+    },
+    "exercises": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/exercise" }
+    }
+  },
+  "additionalProperties": false,
+
+  "$defs": {
+    "exercise": {
+      "description": "Phân biệt theo trường type. Engine gặp type chưa hỗ trợ thì bỏ qua bài tập đó và ghi log, không làm hỏng cả bài.",
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "type": {
+          "enum": [
+            "symbol_intro", "word_intro", "choose_meaning", "choose_word", "listen_choose",
+            "match_pairs", "arrange_sentence", "fill_blank", "translate_choose", "type_answer",
+            "dialogue_step", "grammar_note", "true_false", "speak_repeat", "syllable_build",
+            "particle_choice", "conjugate", "minimal_pair", "stress_choice", "dictation",
+            "tone_choice", "pinyin_build", "char_match", "trace_character", "measure_word"
+          ]
+        }
+      },
+      "oneOf": [
+        { "$ref": "#/$defs/symbol_intro" },
+        { "$ref": "#/$defs/word_intro" },
+        { "$ref": "#/$defs/choose_meaning" },
+        { "$ref": "#/$defs/choose_word" },
+        { "$ref": "#/$defs/listen_choose" },
+        { "$ref": "#/$defs/match_pairs" },
+        { "$ref": "#/$defs/arrange_sentence" },
+        { "$ref": "#/$defs/fill_blank" },
+        { "$ref": "#/$defs/translate_choose" },
+        { "$ref": "#/$defs/type_answer" },
+        { "$ref": "#/$defs/dialogue_step" },
+        { "$ref": "#/$defs/grammar_note" },
+        { "$ref": "#/$defs/true_false" },
+        { "$ref": "#/$defs/speak_repeat" },
+        { "$ref": "#/$defs/syllable_build" },
+        { "$ref": "#/$defs/particle_choice" },
+        { "$ref": "#/$defs/conjugate" },
+        { "$ref": "#/$defs/minimal_pair" },
+        { "$ref": "#/$defs/stress_choice" },
+        { "$ref": "#/$defs/dictation" },
+        { "$ref": "#/$defs/tone_choice" },
+        { "$ref": "#/$defs/pinyin_build" },
+        { "$ref": "#/$defs/char_match" },
+        { "$ref": "#/$defs/trace_character" },
+        { "$ref": "#/$defs/measure_word" }
+      ]
+    },
+
+    "base": {
+      "description": "Trường chung mọi bài tập. id duy nhất trong bài (e01, e02…). practices = id từ/ký hiệu mà bài tập này luyện, để ghi sự kiện trả lời vào SRS. explanation hiện ở bottom sheet khi sai.",
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^e[0-9]{2}$" },
+        "type": { "type": "string" },
+        "prompt": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "explanation": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "practices": {
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/itemId" },
+          "uniqueItems": true
+        }
+      }
+    },
+
+    "choiceAnswer": {
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+
+    "symbol_intro": {
+      "description": "Thẻ giới thiệu ký hiệu (jamo Hangul, pinyin, IPA, kana). Không chấm. Thay cho phoneme_intro (#25) để dùng chung cả 3 khóa.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["symbol"],
+      "properties": {
+        "type": { "const": "symbol_intro" },
+        "symbol": { "$ref": "common.schema.json#/$defs/itemId" },
+        "examples": {
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/display" },
+          "maxItems": 3
+        },
+        "mouth_image": { "$ref": "common.schema.json#/$defs/imageKey" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "word_intro": {
+      "description": "#1 Thẻ giới thiệu từ. Không chấm. Mọi nội dung (nghĩa, phiên âm, Hán–Việt, ví dụ, ảnh) lấy từ lexicon theo sense.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["sense"],
+      "properties": {
+        "type": { "const": "word_intro" },
+        "sense": { "$ref": "common.schema.json#/$defs/itemId" },
+        "show_example": { "type": "boolean", "default": true }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "choose_meaning": {
+      "description": "#2 Chọn nghĩa: từ/câu ngoại ngữ ở stem, các lựa chọn là nghĩa tiếng Việt.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["stem", "options", "answer"],
+      "properties": {
+        "type": { "const": "choose_meaning" },
+        "stem": { "$ref": "common.schema.json#/$defs/display" },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "answer": { "$ref": "#/$defs/choiceAnswer" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "choose_word": {
+      "description": "#3 Chọn từ theo nghĩa (hoặc theo phiên âm ở L0): stem tiếng Việt, lựa chọn là chữ ngoại ngữ.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["stem", "options", "answer"],
+      "properties": {
+        "type": { "const": "choose_word" },
+        "stem": { "$ref": "common.schema.json#/$defs/display" },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "answer": { "$ref": "#/$defs/choiceAnswer" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "listen_choose": {
+      "description": "#4 Nghe chọn: nút loa to + nút nghe chậm.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["audio", "options", "answer"],
+      "properties": {
+        "type": { "const": "listen_choose" },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "slow_audio": { "type": "boolean", "default": true },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "answer": { "$ref": "#/$defs/choiceAnswer" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "match_pairs": {
+      "description": "#5 Ghép cặp. Engine xáo riêng từng cột.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["pairs"],
+      "properties": {
+        "type": { "const": "match_pairs" },
+        "pairs": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": ["left", "right"],
+            "properties": {
+              "left": { "$ref": "common.schema.json#/$defs/display" },
+              "right": { "$ref": "common.schema.json#/$defs/display" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "tokenSentence": {
+      "description": "Dùng chung cho arrange_sentence và translate_choose. tokens = đáp án theo đúng thứ tự; distractors = thẻ thừa; accepted = các thứ tự khác cũng đúng.",
+      "type": "object",
+      "required": ["stem", "tokens"],
+      "properties": {
+        "stem": { "$ref": "common.schema.json#/$defs/display" },
+        "tokens": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 2,
+          "maxItems": 10
+        },
+        "distractors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "maxItems": 4
+        },
+        "accepted": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          }
+        },
+        "answer_audio": { "$ref": "common.schema.json#/$defs/audioRef" }
+      }
+    },
+
+    "arrange_sentence": {
+      "description": "#6 Sắp xếp câu ngoại ngữ đúng trật tự; stem là nghĩa tiếng Việt làm gợi ý.",
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/tokenSentence" }],
+      "properties": { "type": { "const": "arrange_sentence" } },
+      "unevaluatedProperties": false
+    },
+
+    "translate_choose": {
+      "description": "#8 Dịch câu bằng thẻ. direction cho biết thẻ là ngôn ngữ nào.",
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/tokenSentence" }],
+      "required": ["direction"],
+      "properties": {
+        "type": { "const": "translate_choose" },
+        "direction": { "enum": ["vi_to_target", "target_to_vi"] }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "blankSentence": {
+      "type": "object",
+      "required": ["sentence", "options", "answer"],
+      "properties": {
+        "sentence": {
+          "description": "Câu có đúng một chỗ trống viết là ___",
+          "type": "string",
+          "pattern": "^[^_]*___[^_]*$"
+        },
+        "translation": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "answer": { "$ref": "#/$defs/choiceAnswer" },
+        "answer_audio": { "$ref": "common.schema.json#/$defs/audioRef" }
+      }
+    },
+
+    "fill_blank": {
+      "description": "#7 Điền chỗ trống bằng thẻ.",
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/blankSentence" }],
+      "properties": { "type": { "const": "fill_blank" } },
+      "unevaluatedProperties": false
+    },
+
+    "particle_choice": {
+      "description": "#15 (Hàn) Chọn tiểu từ. Cùng dạng fill_blank, khác renderer (hiện quy tắc có/không patchim).",
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/blankSentence" }],
+      "properties": {
+        "type": { "const": "particle_choice" },
+        "rule": { "$ref": "common.schema.json#/$defs/localizedText" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "measure_word": {
+      "description": "#24 (Trung) Chọn lượng từ. Cùng dạng fill_blank.",
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/blankSentence" }],
+      "properties": { "type": { "const": "measure_word" } },
+      "unevaluatedProperties": false
+    },
+
+    "type_answer": {
+      "description": "#9 Gõ đáp án (L2 trở lên). Quy tắc chấp nhận sai nhỏ theo ngôn ngữ nằm ở engine (answer_tolerance), không nằm trong JSON.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["stem", "accepted"],
+      "properties": {
+        "type": { "const": "type_answer" },
+        "stem": { "$ref": "common.schema.json#/$defs/display" },
+        "accepted": {
+          "description": "Các đáp án được chấp nhận (spec B5 §2.5). Phần tử đầu là đáp án chuẩn để hiện khi sai.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "dialogue_step": {
+      "description": "#10 Hội thoại: các lượt thoại trước, rồi đến lượt người học chọn câu.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["speakers", "lines", "learner", "options", "answer"],
+      "properties": {
+        "type": { "const": "dialogue_step" },
+        "scene_image": { "$ref": "common.schema.json#/$defs/imageKey" },
+        "speakers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+              "name": { "type": "string", "minLength": 1 },
+              "avatar": { "$ref": "common.schema.json#/$defs/imageKey" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["speaker", "text"],
+            "properties": {
+              "speaker": { "type": "string" },
+              "text": { "type": "string", "minLength": 1 },
+              "reading": { "type": "string" },
+              "translation": { "$ref": "common.schema.json#/$defs/localizedText" },
+              "audio": { "$ref": "common.schema.json#/$defs/audioRef" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "learner": {
+          "description": "id speaker mà người học đóng vai.",
+          "type": "string"
+        },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "answer": { "$ref": "#/$defs/choiceAnswer" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "grammar_note": {
+      "description": "#11 Thẻ ngữ pháp. Không chấm. pattern = các khối màu theo vai trò.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["title", "pattern", "body", "examples"],
+      "properties": {
+        "type": { "const": "grammar_note" },
+        "title": { "type": "string", "minLength": 1 },
+        "pattern": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["text", "role"],
+            "properties": {
+              "text": { "type": "string", "minLength": 1 },
+              "role": { "enum": ["subject", "object", "verb", "noun", "particle", "ending", "other"] }
+            },
+            "additionalProperties": false
+          }
+        },
+        "body": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "examples": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "items": { "$ref": "common.schema.json#/$defs/example" }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "true_false": {
+      "description": "#12 Đúng / Sai.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["statement", "answer"],
+      "properties": {
+        "type": { "const": "true_false" },
+        "stem": { "$ref": "common.schema.json#/$defs/display" },
+        "statement": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "answer": { "type": "boolean" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "speak_repeat": {
+      "description": "#13 Nghe & nói lại. MVP: người học tự đánh giá 'Tôi nói được', engine ghi sự kiện tự đánh giá, không chấm, không trừ tim.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["target"],
+      "properties": {
+        "type": { "const": "speak_repeat" },
+        "target": { "$ref": "common.schema.json#/$defs/display" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "syllable_build": {
+      "description": "#14 (Hàn) Ghép khối âm tiết. parts = các jamo đúng theo thứ tự đầu–giữa–(cuối); distractors = jamo thừa; layout quyết định khung hiển thị.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["parts", "layout", "answer"],
+      "properties": {
+        "type": { "const": "syllable_build" },
+        "parts": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 1 },
+          "minItems": 2,
+          "maxItems": 3
+        },
+        "distractors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 1 },
+          "maxItems": 3
+        },
+        "layout": {
+          "description": "left_right: nguyên âm dọc (가). top_bottom: nguyên âm ngang (고). left_right_final / top_bottom_final: có patchim (간, 공).",
+          "enum": ["left_right", "top_bottom", "left_right_final", "top_bottom_final"]
+        },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 1 },
+        "answer_audio": { "$ref": "common.schema.json#/$defs/audioRef" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "conjugate": {
+      "description": "#16 (Hàn, Anh) Chia động từ / đuôi câu theo ngữ cảnh. Renderer (ConjugateRenderer): instruction = prompt (base), sentence = câu có chỗ trống, hint = gợi ý quy tắc. Cùng dạng fill_blank, thêm base_form và hint.",
+      "allOf": [{ "$ref": "#/$defs/base" }, { "$ref": "#/$defs/blankSentence" }],
+      "required": ["prompt", "base_form"],
+      "properties": {
+        "type": { "const": "conjugate" },
+        "base_form": {
+          "description": "Dạng từ điển của động/tính từ, vd 먹다, go.",
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": { "$ref": "common.schema.json#/$defs/localizedText" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "minimal_pair": {
+      "description": "#17 (Anh; dùng được cho Hàn 가/카/까) Nghe một từ, chọn giữa các từ gần âm.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["audio", "options", "answer"],
+      "properties": {
+        "type": { "const": "minimal_pair" },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "mouth_image": { "$ref": "common.schema.json#/$defs/imageKey" },
+        "options": { "$ref": "common.schema.json#/$defs/options" },
+        "answer": { "$ref": "#/$defs/choiceAnswer" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "stress_choice": {
+      "description": "#18 (Anh) Chạm âm tiết được nhấn. answer = vị trí âm tiết (0-based) — thứ tự cố định nên dùng chỉ số được.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["word", "syllables", "answer"],
+      "properties": {
+        "type": { "const": "stress_choice" },
+        "word": { "type": "string", "minLength": 1 },
+        "syllables": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 2
+        },
+        "answer": { "type": "integer", "minimum": 0 },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "dictation": {
+      "description": "#19 (Anh) Nghe chép. Chấm như type_answer.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["audio", "accepted"],
+      "properties": {
+        "type": { "const": "dictation" },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "accepted": {
+          "description": "Như type_answer: phần tử đầu là đáp án chuẩn.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "minItems": 1
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "tone_choice": {
+      "description": "#20 (Trung) Chọn thanh điệu. answer: 1–4, 0 = thanh nhẹ.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["audio", "syllable", "answer"],
+      "properties": {
+        "type": { "const": "tone_choice" },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "syllable": { "description": "Pinyin không dấu, vd ma.", "type": "string", "pattern": "^[a-zü]+$" },
+        "answer": { "type": "integer", "minimum": 0, "maximum": 4 }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "pinyin_build": {
+      "description": "#21 (Trung) Ghép thanh mẫu + vận mẫu + thanh điệu.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["audio", "initials", "finals", "answer"],
+      "properties": {
+        "type": { "const": "pinyin_build" },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "initials": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 4 },
+        "finals": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 4 },
+        "answer": {
+          "type": "object",
+          "required": ["initial", "final", "tone"],
+          "properties": {
+            "initial": { "type": "string" },
+            "final": { "type": "string" },
+            "tone": { "type": "integer", "minimum": 0, "maximum": 4 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "char_match": {
+      "description": "#22 (Trung, Nhật) Ghép 3 cột chữ – phiên âm – nghĩa.",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["rows"],
+      "properties": {
+        "type": { "const": "char_match" },
+        "rows": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "required": ["char", "reading", "meaning"],
+            "properties": {
+              "char": { "type": "string", "minLength": 1 },
+              "reading": { "type": "string", "minLength": 1 },
+              "meaning": { "$ref": "common.schema.json#/$defs/localizedText" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+
+    "trace_character": {
+      "description": "#23 Luyện viết theo nét. Thứ tự nét lấy từ stroke_asset của symbol (SVG).",
+      "allOf": [{ "$ref": "#/$defs/base" }],
+      "required": ["symbol"],
+      "properties": {
+        "type": { "const": "trace_character" },
+        "symbol": { "$ref": "common.schema.json#/$defs/itemId" },
+        "show_animation_first": { "type": "boolean", "default": true }
+      },
+      "unevaluatedProperties": false
+    }
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "$schema": "../../../schema/lesson.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l1.u1.l02",
+  "course": "vi-ko",
+  "level": "l1",
+  "unit": 1,
+  "order": 2,
+  "kind": "grammar",
+  "title": { "vi": "Ngữ pháp: N이에요/예요" },
+  "estimated_minutes": 7,
+  "introduces": ["ko-학생-1", "ko-선생님-1", "ko-의사-1", "ko-가수-1"],
+  "exercises": [
+    {
+      "id": "e01",
+      "type": "grammar_note",
+      "title": "N이에요 / N예요 = “là N”",
+      "pattern": [
+        { "text": "저는", "role": "subject" },
+        { "text": "학생", "role": "noun" },
+        { "text": "이에요", "role": "ending" }
+      ],
+      "body": {
+        "vi": "Danh từ kết thúc bằng PHỤ ÂM (có patchim) + 이에요. Danh từ kết thúc bằng NGUYÊN ÂM + 예요. Hỏi thì giữ nguyên câu và lên giọng ở cuối. 예요 đọc chuẩn là [예요], khi nói nhanh nhiều người đọc gần [에요]; 이에요 nối âm với patchim: 선생님이에요 đọc [선생니미에요]. 저는 = “tôi thì” (은/는 học ở Bài 4)."
+      },
+      "examples": [
+        {
+          "text": "저는 학생이에요.",
+          "reading": "jeoneun haksaengieyo",
+          "translation": { "vi": "Tôi là học sinh." },
+          "audio": { "tts": { "text": "저는 학생이에요.", "locale": "ko-KR" } }
+        },
+        {
+          "text": "저는 의사예요.",
+          "reading": "jeoneun uisayeyo",
+          "translation": { "vi": "Tôi là bác sĩ." },
+          "audio": { "tts": { "text": "저는 의사예요.", "locale": "ko-KR" } }
+        },
+        {
+          "text": "선생님이에요?",
+          "reading": "seonsaengnimieyo?",
+          "translation": { "vi": "(Anh/chị) là giáo viên à?" },
+          "audio": { "tts": { "text": "선생님이에요?", "locale": "ko-KR" } }
+        }
+      ]
+    },
+    { "id": "e02", "type": "word_intro", "sense": "ko-학생-1" },
+    { "id": "e03", "type": "word_intro", "sense": "ko-의사-1" },
+    {
+      "id": "e04",
+      "type": "fill_blank",
+      "prompt": { "vi": "Chọn đuôi câu đúng" },
+      "practices": ["ko-학생-1"],
+      "sentence": "저는 학생___.",
+      "translation": { "vi": "Tôi là học sinh." },
+      "options": [
+        { "id": "a", "text": "이에요" },
+        { "id": "b", "text": "예요" }
+      ],
+      "answer": "a",
+      "answer_audio": { "tts": { "text": "저는 학생이에요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "학생 kết thúc bằng patchim ㅇ (생) nên dùng 이에요." }
+    },
+    {
+      "id": "e05",
+      "type": "fill_blank",
+      "prompt": { "vi": "Chọn đuôi câu đúng" },
+      "practices": ["ko-의사-1"],
+      "sentence": "저는 의사___.",
+      "translation": { "vi": "Tôi là bác sĩ." },
+      "options": [
+        { "id": "a", "text": "이에요" },
+        { "id": "b", "text": "예요" }
+      ],
+      "answer": "b",
+      "answer_audio": { "tts": { "text": "저는 의사예요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "의사 kết thúc bằng nguyên âm ㅏ (사) nên dùng 예요." }
+    },
+    { "id": "e06", "type": "word_intro", "sense": "ko-선생님-1" },
+    { "id": "e07", "type": "word_intro", "sense": "ko-가수-1" },
+    {
+      "id": "e08",
+      "type": "true_false",
+      "prompt": { "vi": "Câu này viết đúng không?" },
+      "practices": ["ko-가수-1"],
+      "stem": { "text": "가수이에요." },
+      "statement": { "vi": "Câu này đúng ngữ pháp." },
+      "answer": false,
+      "explanation": { "vi": "가수 kết thúc bằng nguyên âm ㅜ nên phải là 가수예요." }
+    },
+    {
+      "id": "e09",
+      "type": "choose_meaning",
+      "prompt": { "vi": "Chọn nghĩa đúng" },
+      "practices": ["ko-선생님-1"],
+      "stem": {
+        "text": "선생님이에요?",
+        "reading": "seonsaengnimieyo?",
+        "audio": { "tts": { "text": "선생님이에요?", "locale": "ko-KR" } }
+      },
+      "options": [
+        { "id": "a", "text": "Là học sinh à?" },
+        { "id": "b", "text": "Là giáo viên à?" },
+        { "id": "c", "text": "Là bác sĩ à?" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "선생님 là giáo viên; câu hỏi lên giọng ở cuối." }
+    },
+    {
+      "id": "e10",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn câu đúng" },
+      "practices": ["ko-의사-1", "ko-가수-1", "ko-학생-1"],
+      "audio": { "tts": { "text": "가수예요.", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "의사예요." },
+        { "id": "b", "text": "가수예요." },
+        { "id": "c", "text": "학생이에요." }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "가수예요 = (Tôi) là ca sĩ." }
+    },
+    {
+      "id": "e11",
+      "type": "arrange_sentence",
+      "prompt": { "vi": "Sắp xếp thành câu" },
+      "practices": ["ko-가수-1"],
+      "stem": { "text": "Tôi là ca sĩ." },
+      "tokens": ["저는", "가수예요."],
+      "distractors": ["가수이에요.", "학생이에요."],
+      "answer_audio": { "tts": { "text": "저는 가수예요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "저는 + 가수예요. 가수 kết thúc bằng nguyên âm nên dùng 예요." }
+    },
+    {
+      "id": "e12",
+      "type": "translate_choose",
+      "prompt": { "vi": "Dịch sang tiếng Hàn" },
+      "practices": ["ko-선생님-1"],
+      "direction": "vi_to_target",
+      "stem": { "text": "Tôi là giáo viên." },
+      "tokens": ["저는", "선생님이에요."],
+      "distractors": ["선생님예요.", "의사예요."],
+      "answer_audio": { "tts": { "text": "저는 선생님이에요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "선생님 kết thúc bằng patchim ㅁ nên dùng 이에요." }
+    },
+    {
+      "id": "e13",
+      "type": "dialogue_step",
+      "prompt": { "vi": "Chọn câu trả lời phù hợp" },
+      "practices": ["ko-학생-1"],
+      "speakers": [
+        { "id": "minsu", "name": "민수" },
+        { "id": "me", "name": "Bạn" }
+      ],
+      "lines": [
+        {
+          "speaker": "minsu",
+          "text": "안녕하세요? 저는 민수예요.",
+          "reading": "annyeonghaseyo? jeoneun minsuyeyo.",
+          "translation": { "vi": "Xin chào! Tôi là Min-su." },
+          "audio": { "tts": { "text": "안녕하세요? 저는 민수예요.", "locale": "ko-KR" } }
+        },
+        {
+          "speaker": "minsu",
+          "text": "학생이에요?",
+          "reading": "haksaengieyo?",
+          "translation": { "vi": "Bạn là học sinh à?" },
+          "audio": { "tts": { "text": "학생이에요?", "locale": "ko-KR" } }
+        }
+      ],
+      "learner": "me",
+      "options": [
+        { "id": "a", "text": "네, 학생예요." },
+        { "id": "b", "text": "네, 학생이에요." },
+        { "id": "c", "text": "네, 의사이에요." }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "네 = vâng. 학생 có patchim nên là 학생이에요. 의사 phải đi với 예요." }
+    },
+    {
+      "id": "e14",
+      "type": "speak_repeat",
+      "prompt": { "vi": "Nghe rồi nói lại" },
+      "practices": ["ko-학생-1"],
+      "target": {
+        "text": "저는 학생이에요.",
+        "reading": "jeoneun haksaengieyo",
+        "translation": { "vi": "Tôi là học sinh." },
+        "audio": { "tts": { "text": "저는 학생이에요.", "locale": "ko-KR" } }
+      }
+    }
+  ]
+}

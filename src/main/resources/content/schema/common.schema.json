@@ -1,0 +1,252 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hamhoc.app/schema/v1/common.schema.json",
+  "title": "Ham Học — kiểu dùng chung",
+  "$defs": {
+    "courseCode": {
+      "type": "string",
+      "enum": [
+        "vi-ko",
+        "vi-en",
+        "vi-zh",
+        "vi-ja"
+      ]
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "l0",
+        "l1",
+        "l2",
+        "l3"
+      ]
+    },
+    "localeTag": {
+      "type": "string",
+      "enum": [
+        "ko-KR",
+        "en-US",
+        "en-GB",
+        "zh-CN",
+        "ja-JP",
+        "vi-VN"
+      ]
+    },
+    "itemId": {
+      "description": "Id ổn định của một mục trong lexicon. Từ: <lang>-<chữ>-<số nghĩa> (ko-사과-1). Ký hiệu: <lang>-sym-<ký hiệu> (ko-sym-ㅏ). Không bao giờ đổi sau khi phát hành; trong DB là cột code của bảng senses / symbols (ERD 02).",
+      "type": "string",
+      "pattern": "^(ko|en|zh|ja)-[^\\s]+$"
+    },
+    "localizedText": {
+      "description": "Văn bản giao diện theo ngôn ngữ người học. MVP chỉ có vi.",
+      "type": "object",
+      "required": [
+        "vi"
+      ],
+      "properties": {
+        "vi": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "audioRef": {
+      "description": "Nguồn âm thanh. key = file tạo sẵn (TTS neural hoặc người thật từ nguồn mở) lưu trên kho file; tts = đọc bằng TTS của máy, chỉ là đường lùi. Engine ưu tiên key, lỗi thì lùi về tts. File có key phải kèm credit.",
+      "type": "object",
+      "properties": {
+        "tts": {
+          "type": "object",
+          "required": [
+            "text",
+            "locale"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "locale": {
+              "$ref": "#/$defs/localeTag"
+            }
+          },
+          "additionalProperties": false
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9_\\-/]+\\.(mp3|m4a|ogg|opus)$"
+        },
+        "credit": {
+          "description": "Nguồn và giấy phép của file (bắt buộc khi có key), hiện ở màn Nguồn dữ liệu.",
+          "type": "object",
+          "required": [
+            "source",
+            "license"
+          ],
+          "properties": {
+            "source": {
+              "enum": [
+                "tts_google",
+                "tts_azure",
+                "lingua_libre",
+                "wikimedia_commons",
+                "common_voice",
+                "recorded"
+              ]
+            },
+            "license": {
+              "type": "string",
+              "minLength": 1,
+              "description": "vd CC BY-SA 4.0, CC0, Google Cloud TTS terms"
+            },
+            "author": {
+              "type": "string",
+              "description": "Tên người thu âm (bắt buộc với CC BY / CC BY-SA)"
+            },
+            "url": {
+              "type": "string",
+              "description": "Trang gốc của file"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "tts"
+          ]
+        },
+        {
+          "required": [
+            "key"
+          ]
+        }
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "key": [
+          "credit"
+        ]
+      }
+    },
+    "imageKey": {
+      "description": "Tên ảnh minh họa (không đuôi). MVP: assets/images/design/<key>.webp qua LearningArt.",
+      "type": "string",
+      "pattern": "^[a-z0-9_]+$"
+    },
+    "display": {
+      "description": "Một khối nội dung hiển thị: chữ (ngôn ngữ đích hoặc tiếng Việt), phiên âm, ảnh, âm thanh.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reading": {
+          "type": "string"
+        },
+        "translation": {
+          "$ref": "#/$defs/localizedText"
+        },
+        "image": {
+          "$ref": "#/$defs/imageKey"
+        },
+        "audio": {
+          "$ref": "#/$defs/audioRef"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "image"
+          ]
+        },
+        {
+          "required": [
+            "audio"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "option": {
+      "description": "Một lựa chọn. id chỉ cần duy nhất trong bài tập (a, b, c…). Engine tự xáo thứ tự, nên đáp án luôn tham chiếu id, không dùng chỉ số.",
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reading": {
+          "type": "string"
+        },
+        "image": {
+          "$ref": "#/$defs/imageKey"
+        },
+        "audio": {
+          "$ref": "#/$defs/audioRef"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "image"
+          ]
+        }
+      ],
+      "additionalProperties": false
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/option"
+      },
+      "minItems": 2,
+      "maxItems": 4
+    },
+    "example": {
+      "type": "object",
+      "required": [
+        "text",
+        "translation"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reading": {
+          "type": "string"
+        },
+        "translation": {
+          "$ref": "#/$defs/localizedText"
+        },
+        "audio": {
+          "$ref": "#/$defs/audioRef"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

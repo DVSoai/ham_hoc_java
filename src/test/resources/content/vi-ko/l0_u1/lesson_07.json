@@ -1,0 +1,110 @@
+{
+  "$schema": "../../../schema/lesson.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l0.u1.l07",
+  "course": "vi-ko",
+  "level": "l0",
+  "unit": 1,
+  "order": 7,
+  "kind": "vocabulary",
+  "title": { "vi": "Từ đầu tiên" },
+  "estimated_minutes": 6,
+  "introduces": ["ko-아이-1", "ko-오이-1", "ko-우유-1", "ko-여우-1", "ko-이-1"],
+  "exercises": [
+    { "id": "e01", "type": "word_intro", "sense": "ko-아이-1", "show_example": false },
+    { "id": "e02", "type": "word_intro", "sense": "ko-오이-1", "show_example": false },
+    {
+      "id": "e03",
+      "type": "choose_meaning",
+      "prompt": { "vi": "Chọn nghĩa đúng" },
+      "practices": ["ko-아이-1", "ko-오이-1"],
+      "stem": { "text": "아이", "reading": "ai", "audio": { "tts": { "text": "아이", "locale": "ko-KR" } } },
+      "options": [
+        { "id": "a", "text": "dưa chuột" },
+        { "id": "b", "text": "đứa trẻ" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "아이 là đứa trẻ. 오이 là dưa chuột." }
+    },
+    { "id": "e04", "type": "word_intro", "sense": "ko-우유-1", "show_example": false },
+    { "id": "e05", "type": "word_intro", "sense": "ko-여우-1", "show_example": false },
+    {
+      "id": "e06",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn từ đúng" },
+      "practices": ["ko-여우-1", "ko-우유-1", "ko-오이-1"],
+      "audio": { "tts": { "text": "여우", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "우유" },
+        { "id": "b", "text": "여우" },
+        { "id": "c", "text": "오이" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "여우 (yeo-u) là con cáo. 우유 (u-yu) là sữa." }
+    },
+    {
+      "id": "e07",
+      "type": "choose_word",
+      "prompt": { "vi": "Chọn từ có nghĩa này" },
+      "practices": ["ko-우유-1", "ko-여우-1", "ko-아이-1"],
+      "stem": { "text": "sữa" },
+      "options": [
+        { "id": "a", "text": "여우" },
+        { "id": "b", "text": "아이" },
+        { "id": "c", "text": "우유" }
+      ],
+      "answer": "c",
+      "explanation": { "vi": "우유 là sữa (Hán–Việt: ngưu nhũ, 牛乳)." }
+    },
+    { "id": "e08", "type": "word_intro", "sense": "ko-이-1", "show_example": false },
+    {
+      "id": "e09",
+      "type": "choose_meaning",
+      "prompt": { "vi": "Chọn nghĩa đúng" },
+      "practices": ["ko-오이-1", "ko-우유-1", "ko-여우-1", "ko-이-1"],
+      "stem": { "text": "오이", "reading": "oi", "audio": { "tts": { "text": "오이", "locale": "ko-KR" } } },
+      "options": [
+        { "id": "a", "text": "sữa" },
+        { "id": "b", "text": "con cáo" },
+        { "id": "c", "text": "dưa chuột" },
+        { "id": "d", "text": "răng" }
+      ],
+      "answer": "c",
+      "explanation": { "vi": "오이 là dưa chuột." }
+    },
+    {
+      "id": "e10",
+      "type": "match_pairs",
+      "prompt": { "vi": "Ghép từ với nghĩa" },
+      "practices": ["ko-아이-1", "ko-오이-1", "ko-우유-1", "ko-여우-1", "ko-이-1"],
+      "pairs": [
+        { "left": { "text": "아이" }, "right": { "text": "đứa trẻ" } },
+        { "left": { "text": "오이" }, "right": { "text": "dưa chuột" } },
+        { "left": { "text": "우유" }, "right": { "text": "sữa" } },
+        { "left": { "text": "여우" }, "right": { "text": "con cáo" } },
+        { "left": { "text": "이" }, "right": { "text": "răng" } }
+      ]
+    },
+    {
+      "id": "e11",
+      "type": "true_false",
+      "practices": ["ko-여우-1", "ko-우유-1"],
+      "stem": { "text": "여우", "reading": "yeou", "audio": { "tts": { "text": "여우", "locale": "ko-KR" } } },
+      "statement": { "vi": "Từ này nghĩa là “sữa”." },
+      "answer": false,
+      "explanation": { "vi": "여우 là con cáo. “Sữa” là 우유." }
+    },
+    {
+      "id": "e12",
+      "type": "speak_repeat",
+      "prompt": { "vi": "Nghe rồi nói lại" },
+      "practices": ["ko-우유-1"],
+      "target": {
+        "text": "우유",
+        "reading": "uyu",
+        "translation": { "vi": "sữa" },
+        "audio": { "tts": { "text": "우유", "locale": "ko-KR" } }
+      }
+    }
+  ]
+}
