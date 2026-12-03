@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../schema/unit.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l1.u1",
+  "course": "vi-ko",
+  "level": "l1",
+  "unit": 1,
+  "title": { "vi": "Xin chào, tôi là…" },
+  "description": { "vi": "Tự giới thiệu tên, quốc tịch, nghề nghiệp với N이에요/예요, 은/는, 아니에요." },
+  "pass_percent": 70,
+  "lessons": [
+    { "id": "vi-ko.l1.u1.l01", "order": 1, "kind": "vocabulary", "title": { "vi": "Từ: chào hỏi" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l02", "order": 2, "kind": "grammar", "title": { "vi": "Ngữ pháp: N이에요/예요" }, "status": "sample", "file": "lesson_02.json" },
+    { "id": "vi-ko.l1.u1.l03", "order": 3, "kind": "vocabulary", "title": { "vi": "Từ: quốc gia" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l04", "order": 4, "kind": "grammar", "title": { "vi": "Ngữ pháp: 은/는" }, "status": "sample", "file": "lesson_04.json" },
+    { "id": "vi-ko.l1.u1.l05", "order": 5, "kind": "dialogue", "title": { "vi": "Hội thoại: Lần đầu gặp mặt" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l06", "order": 6, "kind": "practice", "title": { "vi": "Luyện tập" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l07", "order": 7, "kind": "vocabulary", "title": { "vi": "Từ: nghề nghiệp" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l08", "order": 8, "kind": "grammar", "title": { "vi": "Ngữ pháp: N이/가 아니에요" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l09", "order": 9, "kind": "dialogue", "title": { "vi": "Hội thoại: Ở lớp học" }, "status": "planned" },
+    { "id": "vi-ko.l1.u1.l10", "order": 10, "kind": "checkpoint", "title": { "vi": "Kiểm tra unit" }, "status": "planned" }
+  ]
+}

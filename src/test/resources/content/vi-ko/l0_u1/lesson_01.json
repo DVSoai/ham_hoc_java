@@ -1,0 +1,138 @@
+{
+  "$schema": "../../../schema/lesson.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l0.u1.l01",
+  "course": "vi-ko",
+  "level": "l0",
+  "unit": 1,
+  "order": 1,
+  "kind": "alphabet",
+  "title": { "vi": "ㅏ ㅓ ㅗ ㅜ" },
+  "estimated_minutes": 5,
+  "introduces": ["ko-sym-ㅏ", "ko-sym-ㅓ", "ko-sym-ㅗ", "ko-sym-ㅜ"],
+  "exercises": [
+    {
+      "id": "e01",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅏ",
+      "examples": [
+        { "text": "아", "reading": "a", "audio": { "tts": { "text": "아", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e02",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅓ",
+      "examples": [
+        { "text": "어", "reading": "eo", "audio": { "tts": { "text": "어", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e03",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn chữ đúng" },
+      "practices": ["ko-sym-ㅏ", "ko-sym-ㅓ"],
+      "audio": { "tts": { "text": "아", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "아" },
+        { "id": "b", "text": "어" }
+      ],
+      "answer": "a",
+      "explanation": { "vi": "아 đọc là “a”. 어 đọc là “eo”, gần “ơ”." }
+    },
+    {
+      "id": "e04",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅗ",
+      "examples": [
+        { "text": "오", "reading": "o", "audio": { "tts": { "text": "오", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e05",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅜ",
+      "examples": [
+        { "text": "우", "reading": "u", "audio": { "tts": { "text": "우", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e06",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn chữ đúng" },
+      "practices": ["ko-sym-ㅗ", "ko-sym-ㅜ", "ko-sym-ㅓ"],
+      "audio": { "tts": { "text": "오", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "어" },
+        { "id": "b", "text": "오" },
+        { "id": "c", "text": "우" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "오 đọc là “o”, như “ô” tròn môi." }
+    },
+    {
+      "id": "e07",
+      "type": "choose_word",
+      "prompt": { "vi": "Chọn chữ có cách đọc này" },
+      "practices": ["ko-sym-ㅓ"],
+      "stem": { "text": "eo" },
+      "options": [
+        { "id": "a", "text": "아" },
+        { "id": "b", "text": "어" },
+        { "id": "c", "text": "오" },
+        { "id": "d", "text": "우" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "ㅓ đọc là “eo”, gần “ơ”. Nét ngắn nằm bên TRÁI nét dọc." }
+    },
+    {
+      "id": "e08",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn chữ đúng" },
+      "practices": ["ko-sym-ㅗ", "ko-sym-ㅜ"],
+      "audio": { "tts": { "text": "우", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "오" },
+        { "id": "b", "text": "우" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "우 đọc là “u”. Nét ngắn của ㅜ hướng XUỐNG; của ㅗ hướng LÊN." }
+    },
+    {
+      "id": "e09",
+      "type": "true_false",
+      "practices": ["ko-sym-ㅓ", "ko-sym-ㅗ"],
+      "stem": { "text": "어", "audio": { "tts": { "text": "어", "locale": "ko-KR" } } },
+      "statement": { "vi": "Chữ này đọc là “ô”." },
+      "answer": false,
+      "explanation": { "vi": "어 đọc là “eo”, gần “ơ”. Chữ đọc là “ô” là 오." }
+    },
+    {
+      "id": "e10",
+      "type": "match_pairs",
+      "prompt": { "vi": "Ghép chữ với cách đọc" },
+      "practices": ["ko-sym-ㅏ", "ko-sym-ㅓ", "ko-sym-ㅗ", "ko-sym-ㅜ"],
+      "pairs": [
+        { "left": { "text": "아", "audio": { "tts": { "text": "아", "locale": "ko-KR" } } }, "right": { "text": "a" } },
+        { "left": { "text": "어", "audio": { "tts": { "text": "어", "locale": "ko-KR" } } }, "right": { "text": "eo" } },
+        { "left": { "text": "오", "audio": { "tts": { "text": "오", "locale": "ko-KR" } } }, "right": { "text": "o" } },
+        { "left": { "text": "우", "audio": { "tts": { "text": "우", "locale": "ko-KR" } } }, "right": { "text": "u" } }
+      ]
+    },
+    {
+      "id": "e11",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn chữ đúng" },
+      "practices": ["ko-sym-ㅏ", "ko-sym-ㅓ", "ko-sym-ㅗ", "ko-sym-ㅜ"],
+      "audio": { "tts": { "text": "어", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "아" },
+        { "id": "b", "text": "어" },
+        { "id": "c", "text": "오" },
+        { "id": "d", "text": "우" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "어 đọc là “eo”, miệng mở rộng, môi không tròn." }
+    }
+  ]
+}

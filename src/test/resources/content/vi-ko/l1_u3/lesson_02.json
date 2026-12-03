@@ -1,0 +1,140 @@
+{
+  "$schema": "../../../schema/lesson.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l1.u3.l02",
+  "course": "vi-ko",
+  "level": "l1",
+  "unit": 3,
+  "order": 2,
+  "kind": "grammar",
+  "title": { "vi": "Ngữ pháp: V-아요/어요" },
+  "estimated_minutes": 7,
+  "introduces": ["ko-먹다-1", "ko-가다-1", "ko-좋아하다-1"],
+  "exercises": [
+    {
+      "id": "e01",
+      "type": "grammar_note",
+      "title": "V-아요 / V-어요 = thì hiện tại, đuôi lịch sự",
+      "pattern": [
+        { "text": "먹", "role": "verb" },
+        { "text": "어요", "role": "ending" }
+      ],
+      "body": {
+        "vi": "Bỏ 다 ở dạng từ điển, nhìn nguyên âm cuối của gốc: ㅏ hoặc ㅗ → thêm -아요; nguyên âm khác → thêm -어요; gốc 하 → 해요. Gốc kết thúc bằng nguyên âm ㅏ thì rút gọn: 가 + 아요 → 가요. Dùng được cho cả câu kể và câu hỏi (lên giọng ở cuối). 을/를 trong ví dụ đánh dấu tân ngữ, học kỹ ở Bài 3."
+      },
+      "examples": [
+        {
+          "text": "저는 밥을 먹어요.",
+          "reading": "jeoneun babeul meogeoyo",
+          "translation": { "vi": "Tôi ăn cơm." },
+          "audio": { "tts": { "text": "저는 밥을 먹어요.", "locale": "ko-KR" } }
+        },
+        {
+          "text": "친구는 가요.",
+          "reading": "chinguneun gayo",
+          "translation": { "vi": "Bạn tôi đi." },
+          "audio": { "tts": { "text": "친구는 가요.", "locale": "ko-KR" } }
+        },
+        {
+          "text": "저는 한국어를 좋아해요.",
+          "reading": "jeoneun hangugeoreul joahaeyo",
+          "translation": { "vi": "Tôi thích tiếng Hàn." },
+          "audio": { "tts": { "text": "저는 한국어를 좋아해요.", "locale": "ko-KR" } }
+        }
+      ]
+    },
+    { "id": "e02", "type": "word_intro", "sense": "ko-먹다-1" },
+    {
+      "id": "e03",
+      "type": "conjugate",
+      "prompt": { "vi": "Chọn dạng đúng của 먹다 ở thì hiện tại, đuôi lịch sự -아요/어요" },
+      "practices": ["ko-먹다-1", "ko-밥-1"],
+      "base_form": "먹다",
+      "sentence": "저는 밥을 ___.",
+      "translation": { "vi": "Tôi ăn cơm." },
+      "hint": { "vi": "Nguyên âm cuối của gốc 먹 là ㅓ (không phải ㅏ/ㅗ) → -어요." },
+      "options": [
+        { "id": "a", "text": "먹어요" },
+        { "id": "b", "text": "먹아요" },
+        { "id": "c", "text": "먹었어요" },
+        { "id": "d", "text": "먹을 거예요" }
+      ],
+      "answer": "a",
+      "answer_audio": { "tts": { "text": "저는 밥을 먹어요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "먹 + 어요 = 먹어요. 먹었어요 là quá khứ, 먹을 거예요 là tương lai." }
+    },
+    { "id": "e04", "type": "word_intro", "sense": "ko-가다-1" },
+    {
+      "id": "e05",
+      "type": "conjugate",
+      "prompt": { "vi": "Chọn dạng đúng của 가다 ở thì hiện tại, đuôi lịch sự -아요/어요" },
+      "practices": ["ko-가다-1", "ko-친구-1"],
+      "base_form": "가다",
+      "sentence": "친구는 ___.",
+      "translation": { "vi": "Bạn tôi đi." },
+      "hint": { "vi": "Gốc 가 có nguyên âm ㅏ → -아요; 가 + 아요 rút gọn thành 가요." },
+      "options": [
+        { "id": "a", "text": "가아요" },
+        { "id": "b", "text": "가어요" },
+        { "id": "c", "text": "가요" },
+        { "id": "d", "text": "갔어요" }
+      ],
+      "answer": "c",
+      "answer_audio": { "tts": { "text": "친구는 가요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "가 + 아요 → 가요 (hai nguyên âm ㅏ gộp làm một). 갔어요 là quá khứ." }
+    },
+    { "id": "e06", "type": "word_intro", "sense": "ko-좋아하다-1" },
+    {
+      "id": "e07",
+      "type": "conjugate",
+      "prompt": { "vi": "Chọn dạng đúng của 좋아하다 ở thì hiện tại, đuôi lịch sự -아요/어요" },
+      "practices": ["ko-좋아하다-1", "ko-한국어-1"],
+      "base_form": "좋아하다",
+      "sentence": "저는 한국어를 ___.",
+      "translation": { "vi": "Tôi thích tiếng Hàn." },
+      "hint": { "vi": "Động từ có đuôi 하다 → đổi 하 thành 해요." },
+      "options": [
+        { "id": "a", "text": "좋아해요" },
+        { "id": "b", "text": "좋아하요" },
+        { "id": "c", "text": "좋아했어요" },
+        { "id": "d", "text": "좋아할 거예요" }
+      ],
+      "answer": "a",
+      "answer_audio": { "tts": { "text": "저는 한국어를 좋아해요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "하다 → 해요, nên 좋아하다 → 좋아해요. 좋아하요 là lỗi hay gặp." }
+    },
+    {
+      "id": "e08",
+      "type": "match_pairs",
+      "prompt": { "vi": "Ghép dạng từ điển với dạng -아요/어요" },
+      "practices": ["ko-먹다-1", "ko-가다-1", "ko-좋아하다-1"],
+      "pairs": [
+        { "left": { "text": "먹다" }, "right": { "text": "먹어요" } },
+        { "left": { "text": "가다" }, "right": { "text": "가요" } },
+        { "left": { "text": "좋아하다" }, "right": { "text": "좋아해요" } }
+      ]
+    },
+    {
+      "id": "e09",
+      "type": "true_false",
+      "prompt": { "vi": "Câu này viết đúng không?" },
+      "practices": ["ko-가다-1"],
+      "stem": { "text": "저는 가아요." },
+      "statement": { "vi": "Câu này đúng." },
+      "answer": false,
+      "explanation": { "vi": "가 + 아요 phải rút gọn thành 가요: 저는 가요." }
+    },
+    {
+      "id": "e10",
+      "type": "speak_repeat",
+      "prompt": { "vi": "Nghe rồi nói lại" },
+      "practices": ["ko-먹다-1"],
+      "target": {
+        "text": "저는 밥을 먹어요.",
+        "reading": "jeoneun babeul meogeoyo",
+        "translation": { "vi": "Tôi ăn cơm." },
+        "audio": { "tts": { "text": "저는 밥을 먹어요.", "locale": "ko-KR" } }
+      }
+    }
+  ]
+}
