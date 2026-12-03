@@ -1,0 +1,22 @@
+{
+  "$schema": "../../../schema/unit.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l0.u1",
+  "course": "vi-ko",
+  "level": "l0",
+  "unit": 1,
+  "title": { "vi": "Nguyên âm cơ bản" },
+  "description": { "vi": "Đọc và viết 10 nguyên âm cơ bản, hiểu ㅇ câm đầu âm tiết, học 5 từ đầu tiên." },
+  "pass_percent": 70,
+  "lessons": [
+    { "id": "vi-ko.l0.u1.l01", "order": 1, "kind": "alphabet", "title": { "vi": "ㅏ ㅓ ㅗ ㅜ" }, "status": "sample", "file": "lesson_01.json" },
+    { "id": "vi-ko.l0.u1.l02", "order": 2, "kind": "alphabet", "title": { "vi": "ㅡ ㅣ và ㅇ câm" }, "status": "sample", "file": "lesson_02.json" },
+    { "id": "vi-ko.l0.u1.l03", "order": 3, "kind": "alphabet", "title": { "vi": "ㅑ ㅕ ㅛ ㅠ" }, "status": "planned" },
+    { "id": "vi-ko.l0.u1.l04", "order": 4, "kind": "alphabet", "title": { "vi": "Nguyên âm dọc, ngang và cách ghép khối" }, "status": "planned" },
+    { "id": "vi-ko.l0.u1.l05", "order": 5, "kind": "alphabet", "title": { "vi": "Nghe phân biệt ㅓ/ㅗ, ㅡ/ㅜ" }, "status": "planned" },
+    { "id": "vi-ko.l0.u1.l06", "order": 6, "kind": "alphabet", "title": { "vi": "Viết nguyên âm" }, "status": "planned" },
+    { "id": "vi-ko.l0.u1.l07", "order": 7, "kind": "vocabulary", "title": { "vi": "Từ đầu tiên" }, "status": "sample", "file": "lesson_07.json" },
+    { "id": "vi-ko.l0.u1.l08", "order": 8, "kind": "practice", "title": { "vi": "Luyện tập" }, "status": "planned" },
+    { "id": "vi-ko.l0.u1.l09", "order": 9, "kind": "checkpoint", "title": { "vi": "Kiểm tra unit" }, "status": "planned" }
+  ]
+}

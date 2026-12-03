@@ -1,0 +1,137 @@
+{
+  "$schema": "../../../schema/lesson.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l0.u1.l02",
+  "course": "vi-ko",
+  "level": "l0",
+  "unit": 1,
+  "order": 2,
+  "kind": "alphabet",
+  "title": { "vi": "ㅡ ㅣ và ㅇ câm" },
+  "estimated_minutes": 6,
+  "introduces": ["ko-sym-ㅡ", "ko-sym-ㅣ", "ko-sym-ㅇ"],
+  "exercises": [
+    {
+      "id": "e01",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅡ",
+      "examples": [
+        { "text": "으", "reading": "eu", "audio": { "tts": { "text": "으", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e02",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅣ",
+      "examples": [
+        { "text": "이", "reading": "i", "audio": { "tts": { "text": "이", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e03",
+      "type": "symbol_intro",
+      "symbol": "ko-sym-ㅇ",
+      "examples": [
+        { "text": "아", "reading": "a", "audio": { "tts": { "text": "아", "locale": "ko-KR" } } },
+        { "text": "이", "reading": "i", "audio": { "tts": { "text": "이", "locale": "ko-KR" } } },
+        { "text": "우", "reading": "u", "audio": { "tts": { "text": "우", "locale": "ko-KR" } } }
+      ]
+    },
+    {
+      "id": "e04",
+      "type": "syllable_build",
+      "prompt": { "vi": "Ghép thành chữ đọc là “i”" },
+      "practices": ["ko-sym-ㅇ", "ko-sym-ㅣ"],
+      "parts": ["ㅇ", "ㅣ"],
+      "layout": "left_right",
+      "answer": "이",
+      "answer_audio": { "tts": { "text": "이", "locale": "ko-KR" } },
+      "explanation": { "vi": "ㅣ là nguyên âm DỌC nên đứng bên phải ㅇ: ㅇ + ㅣ = 이." }
+    },
+    {
+      "id": "e05",
+      "type": "syllable_build",
+      "prompt": { "vi": "Ghép thành chữ đọc là “eu”" },
+      "practices": ["ko-sym-ㅇ", "ko-sym-ㅡ"],
+      "parts": ["ㅇ", "ㅡ"],
+      "layout": "top_bottom",
+      "answer": "으",
+      "answer_audio": { "tts": { "text": "으", "locale": "ko-KR" } },
+      "explanation": { "vi": "ㅡ là nguyên âm NGANG nên nằm dưới ㅇ: ㅇ + ㅡ = 으." }
+    },
+    {
+      "id": "e06",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn chữ đúng" },
+      "practices": ["ko-sym-ㅡ", "ko-sym-ㅜ"],
+      "audio": { "tts": { "text": "으", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "으" },
+        { "id": "b", "text": "우" }
+      ],
+      "answer": "a",
+      "explanation": { "vi": "으 đọc là “ư”, môi dẹt. 우 đọc là “u”, môi tròn." }
+    },
+    {
+      "id": "e07",
+      "type": "true_false",
+      "practices": ["ko-sym-ㅇ"],
+      "statement": { "vi": "ㅇ đứng đầu âm tiết thì không phát âm." },
+      "answer": true,
+      "explanation": { "vi": "ㅇ đầu âm tiết chỉ giữ chỗ: 아 đọc là “a”. Ở cuối âm tiết ㅇ mới đọc là “ng” (học ở Unit 4)." }
+    },
+    {
+      "id": "e08",
+      "type": "syllable_build",
+      "prompt": { "vi": "Ghép thành chữ đọc là “o”" },
+      "practices": ["ko-sym-ㅇ", "ko-sym-ㅗ"],
+      "parts": ["ㅇ", "ㅗ"],
+      "distractors": ["ㅏ"],
+      "layout": "top_bottom",
+      "answer": "오",
+      "answer_audio": { "tts": { "text": "오", "locale": "ko-KR" } },
+      "explanation": { "vi": "ㅗ là nguyên âm ngang nên nằm dưới ㅇ: ㅇ + ㅗ = 오." }
+    },
+    {
+      "id": "e09",
+      "type": "choose_word",
+      "prompt": { "vi": "Chọn chữ có cách đọc này" },
+      "practices": ["ko-sym-ㅣ", "ko-sym-ㅡ"],
+      "stem": { "text": "i" },
+      "options": [
+        { "id": "a", "text": "으" },
+        { "id": "b", "text": "이" },
+        { "id": "c", "text": "아" }
+      ],
+      "answer": "b",
+      "explanation": { "vi": "이 = ㅇ (câm) + ㅣ, đọc là “i”." }
+    },
+    {
+      "id": "e10",
+      "type": "match_pairs",
+      "prompt": { "vi": "Ghép chữ với cách đọc" },
+      "practices": ["ko-sym-ㅡ", "ko-sym-ㅣ", "ko-sym-ㅗ", "ko-sym-ㅓ", "ko-sym-ㅜ"],
+      "pairs": [
+        { "left": { "text": "으" }, "right": { "text": "eu" } },
+        { "left": { "text": "이" }, "right": { "text": "i" } },
+        { "left": { "text": "오" }, "right": { "text": "o" } },
+        { "left": { "text": "어" }, "right": { "text": "eo" } },
+        { "left": { "text": "우" }, "right": { "text": "u" } }
+      ]
+    },
+    {
+      "id": "e11",
+      "type": "listen_choose",
+      "prompt": { "vi": "Nghe và chọn chữ đúng" },
+      "practices": ["ko-sym-ㅣ", "ko-sym-ㅡ", "ko-sym-ㅜ"],
+      "audio": { "tts": { "text": "이", "locale": "ko-KR" } },
+      "options": [
+        { "id": "a", "text": "우" },
+        { "id": "b", "text": "으" },
+        { "id": "c", "text": "이" }
+      ],
+      "answer": "c",
+      "explanation": { "vi": "이 đọc là “i”." }
+    }
+  ]
+}

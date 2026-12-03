@@ -175,3 +175,35 @@ SMTP lấy cấu hình Spring Mail qua `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `
 Đăng nhập Google ưu tiên identity theo `sub`. Nếu chưa liên kết, BE tìm tài khoản có email đã xác nhận để thêm identity. Khi không tìm thấy tài khoản, BE trả 404. Tài khoản đã xóa mà vẫn còn identity trả 401. Luồng xóa hiện hành xóa identity nên đăng nhập sau khi xóa hoàn tất trả 404 nếu không còn tài khoản phù hợp.
 
 Mã Google không hợp lệ được tính vào giới hạn theo IP kết nối trực tiếp. Sự kiện `upgrade_guest` ghi sau commit vào log ứng dụng vì schema hiện chưa có bảng `audit_logs`.
+
+## BE-3 · Nhập và phát hành nội dung
+
+Mọi API dưới đây cần Bearer access token của tài khoản đang hoạt động. Editor và admin được nhập và liệt kê. Chỉ admin được phát hành hoặc thu hồi. Thiếu phiên hợp lệ nhận 401, thiếu quyền nhận 403. Để cấp quyền admin đầu tiên, tạo tài khoản Ham Học rồi cập nhật đúng UUID bằng kết nối quản trị PostgreSQL.
+
+```sql
+UPDATE users SET role = 'admin' WHERE id = '<UUID đã xác minh>' AND status = 'active';
+```
+
+| API | Dữ liệu | Kết quả |
+| --- | --- | --- |
+| `POST /v1/admin/content/import` | Multipart gồm `lexicon.json`, các `unit.json` và các `lesson_*.json` của một khóa | 200 với số bài, nghĩa và ký hiệu mới/sửa, cùng `draft_id` và `draft_version` |
+| `GET /v1/admin/content/releases` | Bearer | 200 với danh sách bản phát hành và `lesson_count` |
+| `POST /v1/admin/content/releases/{id}/publish` | Bearer | 200 sau khi bản nháp có bài chuyển sang `published`. Bản không còn nháp hoặc nháp rỗng trả 409 |
+| `POST /v1/admin/content/releases/{id}/rollback` | Bearer | 200 sau khi bản đang phát hành mới nhất chuyển sang `rolled_back` và khôi phục phiên bản trước |
+
+Gửi mỗi tệp với tên part là tên tệp gốc. Có thể lặp lại tên part, chẳng hạn `unit.json` cho nhiều unit. Backend nhóm theo mã trong JSON. Ví dụ từ thư mục gói B5a v4 đã giải nén:
+
+```bash
+args=()
+while IFS= read -r -d '' path; do
+  args+=(-F "${path##*/}=@$path;type=application/json")
+done < <(find content/vi-ko -type f -name '*.json' -print0)
+curl --fail-with-body -H "Authorization: Bearer $ADMIN_TOKEN" "${args[@]}" \
+  "$BASE_URL/v1/admin/content/import"
+```
+
+Import kiểm schema v4, kiểm chéo mục lục, tham chiếu và đáp án, rồi ghi dữ liệu trong một transaction. Tệp lỗi trả 422 với `error.code = validation_failed` và `error.details` chỉ rõ tệp, bài tập hoặc đường dẫn lỗi. Import lại bài giống hệt giữ ID và version. Bài mới được đưa vào bản nháp ở version 1. Nội dung sửa được ghi thành phiên bản mới và đưa vào bản nháp. Bản người học đang thấy vẫn do `published_version` xác định. Từ điển (`senses`, `symbols`, `examples`) cập nhật ngay khi nhập, không qua bản nháp. Các mục chưa có tệp (`planned`) được giữ trong manifest của unit.
+
+`audio.key` yêu cầu `credit` theo schema v4. Import upsert `media_assets` theo key và kiểm mọi audio key trong bài tập trước khi ghi. TTS không có key không tạo dòng media. Các tên ảnh và SVG dạng chuỗi trong gói v4 là tham chiếu asset đi kèm, không mang metadata credit. `in_house` được schema DB dành sẵn cho nội dung do nhóm sản xuất.
+
+Phát hành cập nhật bài và bản nháp trong cùng transaction. Mỗi bản giữ snapshot và bài tập theo version. Thu hồi bản đang phát hành mới nhất khôi phục `published_version` của từng bài về lần phát hành trước đó, hoặc để trống nếu bài chưa từng phát hành trước bản đó. Các sự kiện `import_content`, `publish_release` và `rollback_release` được ghi log có cấu trúc sau commit. CMS web, API đọc bài học của BE-4 và nhập câu hỏi placement sẽ làm ở bước sau.

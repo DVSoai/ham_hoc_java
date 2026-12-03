@@ -6,34 +6,42 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.MediaType;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 import vn.hamhoc.auth.google.GoogleTokenFixture;
 import vn.hamhoc.auth.mail.EmailCodeDelivery;
 import vn.hamhoc.auth.service.AccountStatusService;
 import vn.hamhoc.auth.service.impl.GoogleAuthService;
 import vn.hamhoc.user.service.AccountCleanup;
-import java.time.Instant;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -592,6 +600,355 @@ class HamHocApplicationTests {
                 .with(request -> { request.setRemoteAddr(ip); return request; })
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsBytes(Map.of("id_token", token))));
+    }
+
+    @Test
+    void contentImportsCanonicalPackAndReimportKeepsIdsAndVersions() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        var first = read(importContent(auth, pack).andExpect(status().isOk())
+                .andExpect(jsonPath("$.new_lessons").value(6))
+                .andExpect(jsonPath("$.new_senses").value(19))
+                .andExpect(jsonPath("$.new_symbols").value(11))
+                .andExpect(jsonPath("$.draft_version").value(1)));
+        assertThat(contentCounts()).containsExactly(3, 6, 69, 19, 11, 0, 1);
+        var unitIds = jdbc.queryForList("select id from units order by code");
+        var lessonIds = jdbc.queryForList("select id, code, version from lessons order by code");
+        var exerciseIds = jdbc.queryForList("select id from exercises order by id");
+        var senses = jdbc.queryForList("select id from senses order by code");
+        var symbols = jdbc.queryForList("select id from symbols order by code");
+        assertThat(jdbc.queryForObject("select count(*) from lessons where status = 'active' and published_version is null", Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("select count(*) from lesson_new_items", Integer.class)).isPositive();
+        assertThat(jdbc.queryForObject("select count(*) from exercise_targets", Integer.class)).isPositive();
+
+        importContent(auth, pack).andExpect(status().isOk())
+                .andExpect(jsonPath("$.new_lessons").value(0))
+                .andExpect(jsonPath("$.updated_lessons").value(0))
+                .andExpect(jsonPath("$.updated_senses").value(0))
+                .andExpect(jsonPath("$.updated_symbols").value(0))
+                .andExpect(jsonPath("$.draft_id").value(first.get("draft_id").stringValue()));
+        assertThat(contentCounts()).containsExactly(3, 6, 69, 19, 11, 0, 1);
+        assertThat(jdbc.queryForList("select id from units order by code")).isEqualTo(unitIds);
+        assertThat(jdbc.queryForList("select id, code, version from lessons order by code")).isEqualTo(lessonIds);
+        assertThat(jdbc.queryForList("select id from exercises order by id")).isEqualTo(exerciseIds);
+        assertThat(jdbc.queryForList("select id from senses order by code")).isEqualTo(senses);
+        assertThat(jdbc.queryForList("select id from symbols order by code")).isEqualTo(symbols);
+    }
+
+    @Test
+    void contentUpdatesOnlyTheChangedLessonAndKeepsItsId() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        importContent(auth, pack).andExpect(status().isOk());
+        String code = "vi-ko.l0.u1.l01";
+        var original = jdbc.queryForMap("select id, version from lessons where code = ?", code);
+        var untouched = jdbc.queryForList("select id, version from lessons where code <> ? order by code", code);
+        var exercises = jdbc.queryForList("""
+                select e.id from exercises e join lessons l on l.id = e.lesson_id
+                where l.code <> ? order by e.id
+                """, code);
+        editContent(pack, "l0_u1/lesson_01.json", tree -> tree.put("estimated_minutes", 6));
+        importContent(auth, pack).andExpect(status().isOk())
+                .andExpect(jsonPath("$.new_lessons").value(0))
+                .andExpect(jsonPath("$.updated_lessons").value(1));
+        assertThat(jdbc.queryForMap("select id, version from lessons where code = ?", code))
+                .containsEntry("id", original.get("id")).containsEntry("version", 2);
+        assertThat(jdbc.queryForList("select id, version from lessons where code <> ? order by code", code))
+                .isEqualTo(untouched);
+        assertThat(jdbc.queryForList("""
+                select e.id from exercises e join lessons l on l.id = e.lesson_id
+                where l.code <> ? order by e.id
+                """, code)).isEqualTo(exercises);
+        assertThat(jdbc.queryForObject("""
+                select rl.lesson_version from release_lessons rl join lessons l on l.id = rl.lesson_id
+                where l.code = ?
+                """, Integer.class, code)).isEqualTo(2);
+        int revisedExercises = jdbc.queryForObject("""
+                select count(*) from exercises e join lessons l on l.id = e.lesson_id
+                where l.code = ? and e.lesson_version = 2
+                """, Integer.class, code);
+        assertThat(revisedExercises).isPositive();
+        assertThat(contentCounts()).containsExactly(3, 6, 69 + revisedExercises, 19, 11, 0, 1);
+    }
+
+    @Test
+    void contentRejectsSchemaAnswerAndReferenceErrorsWithoutWriting() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        editContent(pack, "l0_u1/lesson_01.json", tree -> tree.put("estimated_minutes", 100));
+        importContent(auth, pack).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("validation_failed"))
+                .andExpect(jsonPath("$.error.details[0].file").isString());
+        assertThat(contentCounts()).containsOnly(0);
+        pack = contentPack();
+        editContent(pack, "l0_u1/lesson_01.json", tree -> {
+            ((ObjectNode) tree.path("exercises").get(2)).put("answer", "unknown");
+            ((ObjectNode) tree.path("exercises").get(0)).put("symbol", "ko-sym-missing");
+        });
+        editContent(pack, "l0_u1/lesson_07.json", tree -> {
+            for (var exercise : tree.path("exercises")) {
+                if (exercise.path("type").asString().equals("word_intro")) {
+                    ((ObjectNode) exercise).put("sense", "ko-missing-1");
+                    break;
+                }
+            }
+        });
+        var failure = read(importContent(auth, pack).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("validation_failed")));
+        assertThat(failure.toString()).contains("ko-sym-missing", "ko-missing-1", "không nằm trong options", "e01", "e03");
+        assertThat(contentCounts()).containsOnly(0);
+    }
+
+    @Test
+    void contentRequiresMediaCreditAndUpsertsCreditedPayloadAudio() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        String key = "ko/audio/l0/example.mp3";
+        editContent(pack, "l0_u1/lesson_01.json", tree -> {
+            var exercise = (ObjectNode) tree.path("exercises").get(2);
+            ((ObjectNode) exercise.path("audio")).put("key", key);
+        });
+        var failed = read(importContent(auth, pack).andExpect(status().isUnprocessableContent()));
+        assertThat(failed.toString()).contains(key);
+        assertThat(contentCounts()).containsOnly(0);
+        editContent(pack, "l0_u1/lesson_01.json", tree -> {
+            var audio = (ObjectNode) tree.path("exercises").get(2).path("audio");
+            audio.putObject("credit").put("source", "recorded").put("license", "CC0");
+        });
+        importContent(auth, pack).andExpect(status().isOk());
+        importContent(auth, pack).andExpect(status().isOk()).andExpect(jsonPath("$.updated_lessons").value(0));
+        assertThat(jdbc.queryForMap("select kind, source, license from media_assets where key = ?", key))
+                .containsEntry("kind", "audio").containsEntry("source", "recorded").containsEntry("license", "CC0");
+        assertThat(contentCounts()).containsExactly(3, 6, 69, 19, 11, 1, 1);
+    }
+
+    @Test
+    void contentEnforcesTheSeededExerciseCatalogAndStoresOnlyPayloadFields() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        String original = jdbc.queryForObject(
+                "select payload_schema::text from exercise_types where code = 'symbol_intro'", String.class);
+        jdbc.update("update exercise_types set payload_schema = '{\"required\":[\"unknown\"]}'::jsonb where code = 'symbol_intro'");
+        try {
+            var failure = read(importContent(auth, pack).andExpect(status().isUnprocessableContent()));
+            assertThat(failure.toString()).contains("unknown", "e01");
+            assertThat(contentCounts()).containsOnly(0);
+        } finally {
+            jdbc.update("update exercise_types set payload_schema = cast(? as jsonb) where code = 'symbol_intro'", original);
+        }
+        importContent(auth, pack).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from exercises where jsonb_exists(payload, 'id') or jsonb_exists(payload, 'type')
+                """,
+                Integer.class)).isZero();
+    }
+
+    @Test
+    void contentPublishesDraftAndRejectsRepeatPublish() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var imported = read(importContent(auth, contentPack()).andExpect(status().isOk()));
+        String draft = imported.get("draft_id").stringValue();
+        mvc.perform(get("/v1/admin/content/releases").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].status").value("draft"))
+                .andExpect(jsonPath("$[0].lesson_count").value(6));
+        mvc.perform(contentRelease(draft, "publish").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("published"))
+                .andExpect(jsonPath("$.published_by").isString()).andExpect(jsonPath("$.published_at").isNotEmpty());
+        assertThat(jdbc.queryForObject("select count(*) from lessons where published_version is not null", Integer.class))
+                .isEqualTo(6);
+        mvc.perform(contentRelease(draft, "publish").header("Authorization", auth))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+    }
+
+    @Test
+    void contentFirstReleaseRollbackClearsPointersAndAdminRoutesRequireRole() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        String user = bearer(createGuest());
+        var pack = contentPack();
+        importContent(user, pack).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("forbidden"));
+        importContent(null, pack).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("unauthorized"));
+        var imported = read(importContent(auth, pack).andExpect(status().isOk()));
+        String id = imported.get("draft_id").stringValue();
+        mvc.perform(contentRelease(id, "publish").header("Authorization", user)).andExpect(status().isForbidden());
+        mvc.perform(contentRelease(id, "publish")).andExpect(status().isUnauthorized());
+        mvc.perform(contentRelease(id, "publish").header("Authorization", auth)).andExpect(status().isOk());
+        mvc.perform(contentRelease(id, "rollback").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("rolled_back"));
+        assertThat(jdbc.queryForObject("select count(*) from lessons where published_version is not null", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void contentMigrationSeedsCoursesLevelsAndAllExerciseSchemas() {
+        assertThat(jdbc.queryForList("select code || ':' || status from courses order by sort", String.class))
+                .containsExactly("vi-ko:active", "vi-zh:coming_soon", "vi-en:coming_soon");
+        assertThat(jdbc.queryForList("select code from levels order by sort", String.class))
+                .containsExactly("l0", "l1", "l2", "l3");
+        assertThat(jdbc.queryForObject("""
+                select count(*) from exercise_types
+                where min_app_version = '1.0.0' and jsonb_typeof(payload_schema) = 'object'
+                """, Integer.class)).isEqualTo(25);
+    }
+
+    private static final String VERSIONED_LESSON = "vi-ko.l0.u1.l01";
+
+    @Test
+    void importingV2LeavesV1VisibleAndLessonActive() throws Exception {
+        var releases = prepareSecondRelease();
+        assertThat(visibleExercises()).isEqualTo(releases.v1Exercises());
+        assertThat(contentVersion()).containsEntry("status", "active").containsEntry("version", 2)
+                .containsEntry("published_version", 1);
+        assertThat(jdbc.queryForObject("""
+                select v.document ->> 'estimated_minutes' from lesson_versions v
+                join lessons l on l.id = v.lesson_id and l.published_version = v.version
+                where l.code = ?
+                """, String.class, VERSIONED_LESSON)).isEqualTo("5");
+    }
+
+    @Test
+    void publishingV2MovesThePointerAndPreservesV1ExerciseIds() throws Exception {
+        var releases = prepareSecondRelease();
+        publishContent(releases.auth(), releases.second());
+        assertThat(contentVersion()).containsEntry("published_version", 2);
+        assertThat(visibleExercises()).isNotEmpty().doesNotContainAnyElementsOf(releases.v1Exercises());
+        assertThat(jdbc.queryForList("""
+                select e.id from exercises e join lessons l on l.id = e.lesson_id
+                where l.code = ? and e.lesson_version = 1 order by e.sort
+                """, UUID.class, VERSIONED_LESSON)).isEqualTo(releases.v1Exercises());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from exercise_targets t join exercises e on e.id = t.exercise_id
+                join lessons l on l.id = e.lesson_id where l.code = ? and e.lesson_version = 1
+                """, Integer.class, VERSIONED_LESSON)).isPositive();
+    }
+
+    @Test
+    void rollingBackV2RestoresV1() throws Exception {
+        var releases = prepareSecondRelease();
+        publishContent(releases.auth(), releases.second());
+        mvc.perform(contentRelease(releases.second(), "rollback").header("Authorization", releases.auth()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("rolled_back"));
+        assertThat(contentVersion()).containsEntry("published_version", 1).containsEntry("version", 2);
+        assertThat(visibleExercises()).isEqualTo(releases.v1Exercises());
+    }
+
+    @Test
+    void rollingBackAnOlderPublishedReleaseReturnsConflict() throws Exception {
+        var releases = prepareSecondRelease();
+        publishContent(releases.auth(), releases.second());
+        mvc.perform(contentRelease(releases.first(), "rollback").header("Authorization", releases.auth()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+        assertThat(contentVersion()).containsEntry("published_version", 2);
+    }
+
+    @Test
+    void editorCanImportAndListButCannotPublishOrRollback() throws Exception {
+        resetContent();
+        var editor = createGuest();
+        jdbc.update("update users set role = 'editor' where id = ?::uuid", userId(editor));
+        var draft = read(importContent(bearer(editor), contentPack()).andExpect(status().isOk()))
+                .get("draft_id").stringValue();
+        mvc.perform(get("/v1/admin/content/releases").header("Authorization", bearer(editor)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(draft));
+        mvc.perform(contentRelease(draft, "publish").header("Authorization", bearer(editor)))
+                .andExpect(status().isForbidden());
+        publishContent(contentAdmin(), draft);
+        mvc.perform(contentRelease(draft, "rollback").header("Authorization", bearer(editor)))
+                .andExpect(status().isForbidden());
+    }
+
+    private Releases prepareSecondRelease() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        String first = read(importContent(auth, pack).andExpect(status().isOk())).get("draft_id").stringValue();
+        publishContent(auth, first);
+        var visible = visibleExercises();
+        editContent(pack, "l0_u1/lesson_01.json", tree -> tree.put("estimated_minutes", 6));
+        String second = read(importContent(auth, pack).andExpect(status().isOk())
+                .andExpect(jsonPath("$.updated_lessons").value(1))).get("draft_id").stringValue();
+        return new Releases(auth, first, second, visible);
+    }
+
+    private void publishContent(String auth, String release) throws Exception {
+        mvc.perform(contentRelease(release, "publish").header("Authorization", auth)).andExpect(status().isOk());
+    }
+
+    private Map<String, Object> contentVersion() {
+        return jdbc.queryForMap("select status, version, published_version from lessons where code = ?", VERSIONED_LESSON);
+    }
+
+    private List<UUID> visibleExercises() {
+        return jdbc.queryForList("""
+                select e.id from exercises e join lessons l on l.id = e.lesson_id
+                where l.code = ? and e.lesson_version = l.published_version order by e.sort
+                """, UUID.class, VERSIONED_LESSON);
+    }
+
+    private record Releases(String auth, String first, String second, List<UUID> v1Exercises) {}
+
+    private void resetContent() {
+        jdbc.update("truncate content_releases, units, lexemes, symbols, topics, media_assets cascade");
+    }
+
+    private List<Integer> contentCounts() {
+        return jdbc.queryForObject("""
+                select (select count(*) from units), (select count(*) from lessons), (select count(*) from exercises),
+                       (select count(*) from senses), (select count(*) from symbols),
+                       (select count(*) from media_assets), (select count(*) from content_releases)
+                """, (rs, row) -> List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3), rs.getInt(4),
+                rs.getInt(5), rs.getInt(6), rs.getInt(7)));
+    }
+
+    private String contentAdmin() throws Exception {
+        var guest = createGuest();
+        jdbc.update("update users set role = 'admin' where id = ?::uuid", userId(guest));
+        return bearer(guest);
+    }
+
+    private Map<String, byte[]> contentPack() throws Exception {
+        var pack = new LinkedHashMap<String, byte[]>();
+        for (String name : List.of("lexicon.json", "l0_u1/unit.json", "l0_u1/lesson_01.json",
+                "l0_u1/lesson_02.json", "l0_u1/lesson_07.json", "l1_u1/unit.json", "l1_u1/lesson_02.json",
+                "l1_u1/lesson_04.json", "l1_u3/unit.json", "l1_u3/lesson_02.json")) {
+            try (var input = getClass().getResourceAsStream("/content/vi-ko/" + name)) {
+                pack.put(name, Objects.requireNonNull(input).readAllBytes());
+            }
+        }
+        return pack;
+    }
+
+    private void editContent(Map<String, byte[]> pack, String name,
+                             Consumer<ObjectNode> change) {
+        var tree = (ObjectNode) jsonMapper.readTree(pack.get(name));
+        change.accept(tree);
+        pack.put(name, jsonMapper.writeValueAsBytes(tree));
+    }
+
+    private ResultActions importContent(String auth, Map<String, byte[]> pack) throws Exception {
+        var request = multipart("/v1/admin/content/import");
+        pack.forEach((name, bytes) -> {
+            String basename = name.substring(name.lastIndexOf('/') + 1);
+            request.file(new MockMultipartFile(
+                    basename, basename, MediaType.APPLICATION_JSON_VALUE, bytes));
+        });
+        if (auth != null) {
+            request.header("Authorization", auth);
+        }
+        return mvc.perform(request);
+    }
+
+    private static MockHttpServletRequestBuilder contentRelease(
+            String id, String action) {
+        return post("/v1/admin/content/releases/{id}/{action}", id, action);
     }
 
     private JsonNode createGuest() throws Exception {

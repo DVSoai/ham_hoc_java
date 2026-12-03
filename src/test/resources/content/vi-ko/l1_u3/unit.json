@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../schema/unit.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l1.u3",
+  "course": "vi-ko",
+  "level": "l1",
+  "unit": 3,
+  "title": { "vi": "Một ngày của tôi" },
+  "description": { "vi": "Nói về sinh hoạt hằng ngày ở thì hiện tại với V-아요/어요, 을/를, 에 가요, giờ giấc và phủ định 안." },
+  "pass_percent": 70,
+  "lessons": [
+    { "id": "vi-ko.l1.u3.l01", "order": 1, "kind": "vocabulary", "title": { "vi": "Từ: động từ 1" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l02", "order": 2, "kind": "grammar", "title": { "vi": "Ngữ pháp: V-아요/어요" }, "status": "sample", "file": "lesson_02.json" },
+    { "id": "vi-ko.l1.u3.l03", "order": 3, "kind": "grammar", "title": { "vi": "Ngữ pháp: 을/를" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l04", "order": 4, "kind": "vocabulary", "title": { "vi": "Từ: số thuần Hàn + giờ" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l05", "order": 5, "kind": "grammar", "title": { "vi": "Ngữ pháp: N에 가요" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l06", "order": 6, "kind": "dialogue", "title": { "vi": "Hội thoại: Bạn làm gì?" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l07", "order": 7, "kind": "grammar", "title": { "vi": "Ngữ pháp: phủ định 안" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l08", "order": 8, "kind": "practice", "title": { "vi": "Luyện tập" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l09", "order": 9, "kind": "dialogue", "title": { "vi": "Hội thoại: Lịch trong tuần" }, "status": "planned" },
+    { "id": "vi-ko.l1.u3.l10", "order": 10, "kind": "checkpoint", "title": { "vi": "Kiểm tra unit" }, "status": "planned" }
+  ]
+}

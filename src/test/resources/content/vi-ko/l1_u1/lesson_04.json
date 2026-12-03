@@ -1,0 +1,150 @@
+{
+  "$schema": "../../../schema/lesson.schema.json",
+  "schema_version": 1,
+  "id": "vi-ko.l1.u1.l04",
+  "course": "vi-ko",
+  "level": "l1",
+  "unit": 1,
+  "order": 4,
+  "kind": "grammar",
+  "title": { "vi": "Ngữ pháp: 은/는" },
+  "estimated_minutes": 6,
+  "introduces": ["ko-제-1", "ko-이름-1", "ko-친구-1"],
+  "exercises": [
+    {
+      "id": "e01",
+      "type": "grammar_note",
+      "title": "N은 / N는 = “còn N thì…” (đánh dấu chủ đề)",
+      "pattern": [
+        { "text": "제 이름", "role": "noun" },
+        { "text": "은", "role": "particle" },
+        { "text": "민수예요", "role": "ending" }
+      ],
+      "body": {
+        "vi": "Danh từ kết thúc bằng PHỤ ÂM (có patchim) + 은. Danh từ kết thúc bằng NGUYÊN ÂM + 는. 은/는 đánh dấu điều mình đang nói tới (chủ đề câu). 이/가 cũng đứng sau danh từ nhưng nghĩa khác, học ở Unit 2. 제 = “của tôi” (cách nói khiêm nhường của 저의)."
+      },
+      "examples": [
+        {
+          "text": "제 이름은 민수예요.",
+          "reading": "je ireumeun minsuyeyo",
+          "translation": { "vi": "Tên tôi là Min-su." },
+          "audio": { "tts": { "text": "제 이름은 민수예요.", "locale": "ko-KR" } }
+        },
+        {
+          "text": "제 친구는 학생이에요.",
+          "reading": "je chinguneun haksaengieyo",
+          "translation": { "vi": "Bạn tôi là học sinh." },
+          "audio": { "tts": { "text": "제 친구는 학생이에요.", "locale": "ko-KR" } }
+        },
+        {
+          "text": "선생님은 의사예요?",
+          "reading": "seonsaengnimeun uisayeyo?",
+          "translation": { "vi": "Thầy (cô) là bác sĩ ạ?" },
+          "audio": { "tts": { "text": "선생님은 의사예요?", "locale": "ko-KR" } }
+        }
+      ]
+    },
+    { "id": "e02", "type": "word_intro", "sense": "ko-제-1" },
+    { "id": "e03", "type": "word_intro", "sense": "ko-이름-1" },
+    {
+      "id": "e04",
+      "type": "particle_choice",
+      "prompt": { "vi": "Chọn tiểu từ đúng" },
+      "practices": ["ko-이름-1"],
+      "sentence": "제 이름___ 민수예요.",
+      "translation": { "vi": "Tên tôi là Min-su." },
+      "rule": { "vi": "이름 kết thúc bằng patchim ㅁ (름) → dùng 은." },
+      "options": [
+        { "id": "a", "text": "은" },
+        { "id": "b", "text": "는" },
+        { "id": "c", "text": "이" },
+        { "id": "d", "text": "가" }
+      ],
+      "answer": "a",
+      "answer_audio": { "tts": { "text": "제 이름은 민수예요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "름 có patchim ㅁ nên là 이름은. Nối âm khi đọc: [이르믄]." }
+    },
+    { "id": "e05", "type": "word_intro", "sense": "ko-친구-1" },
+    {
+      "id": "e06",
+      "type": "particle_choice",
+      "prompt": { "vi": "Chọn tiểu từ đúng" },
+      "practices": ["ko-친구-1", "ko-학생-1"],
+      "sentence": "제 친구___ 학생이에요.",
+      "translation": { "vi": "Bạn tôi là học sinh." },
+      "rule": { "vi": "친구 kết thúc bằng nguyên âm ㅜ (구) → dùng 는." },
+      "options": [
+        { "id": "a", "text": "은" },
+        { "id": "b", "text": "는" },
+        { "id": "c", "text": "이" },
+        { "id": "d", "text": "가" }
+      ],
+      "answer": "b",
+      "answer_audio": { "tts": { "text": "제 친구는 학생이에요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "구 không có patchim nên là 친구는." }
+    },
+    {
+      "id": "e07",
+      "type": "particle_choice",
+      "prompt": { "vi": "Chọn tiểu từ đúng" },
+      "practices": ["ko-선생님-1", "ko-의사-1"],
+      "sentence": "선생님___ 의사예요?",
+      "translation": { "vi": "Thầy (cô) là bác sĩ ạ?" },
+      "rule": { "vi": "선생님 kết thúc bằng patchim ㅁ (님) → dùng 은." },
+      "options": [
+        { "id": "a", "text": "은" },
+        { "id": "b", "text": "는" },
+        { "id": "c", "text": "이" },
+        { "id": "d", "text": "가" }
+      ],
+      "answer": "a",
+      "answer_audio": { "tts": { "text": "선생님은 의사예요?", "locale": "ko-KR" } },
+      "explanation": { "vi": "님 có patchim ㅁ nên là 선생님은." }
+    },
+    {
+      "id": "e08",
+      "type": "true_false",
+      "prompt": { "vi": "Câu này viết đúng không?" },
+      "practices": ["ko-학생-1"],
+      "stem": { "text": "학생는 친구예요." },
+      "statement": { "vi": "Câu này đúng ngữ pháp." },
+      "answer": false,
+      "explanation": { "vi": "학생 có patchim ㅇ (생) nên phải là 학생은." }
+    },
+    {
+      "id": "e09",
+      "type": "arrange_sentence",
+      "prompt": { "vi": "Sắp xếp thành câu" },
+      "practices": ["ko-제-1", "ko-이름-1"],
+      "stem": { "text": "Tên tôi là Min-su." },
+      "tokens": ["제", "이름은", "민수예요."],
+      "distractors": ["이름는"],
+      "answer_audio": { "tts": { "text": "제 이름은 민수예요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "제 + 이름은 + 민수예요. 이름 có patchim nên dùng 은." }
+    },
+    {
+      "id": "e10",
+      "type": "translate_choose",
+      "prompt": { "vi": "Dịch sang tiếng Hàn" },
+      "practices": ["ko-제-1", "ko-친구-1", "ko-선생님-1"],
+      "direction": "vi_to_target",
+      "stem": { "text": "Bạn tôi là giáo viên." },
+      "tokens": ["제", "친구는", "선생님이에요."],
+      "distractors": ["친구은", "선생님예요."],
+      "answer_audio": { "tts": { "text": "제 친구는 선생님이에요.", "locale": "ko-KR" } },
+      "explanation": { "vi": "친구 không có patchim → 친구는; 선생님 có patchim → 선생님이에요." }
+    },
+    {
+      "id": "e11",
+      "type": "speak_repeat",
+      "prompt": { "vi": "Nghe rồi nói lại" },
+      "practices": ["ko-이름-1"],
+      "target": {
+        "text": "제 이름은 민수예요.",
+        "reading": "je ireumeun minsuyeyo",
+        "translation": { "vi": "Tên tôi là Min-su." },
+        "audio": { "tts": { "text": "제 이름은 민수예요.", "locale": "ko-KR" } }
+      }
+    }
+  ]
+}

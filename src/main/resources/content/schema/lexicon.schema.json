@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hamhoc.app/schema/v1/lexicon.schema.json",
+  "title": "Ham Học — kho từ và ký hiệu của một khóa (lexicon)",
+  "description": "Một khóa có một file lexicon.json. Bài học chỉ tham chiếu id ở đây. Sau này ánh xạ: senses → content.lexemes + content.senses, symbols → content.symbols.",
+  "type": "object",
+  "required": ["schema_version", "course", "senses", "symbols"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema_version": { "const": 1 },
+    "course": { "$ref": "common.schema.json#/$defs/courseCode" },
+    "senses": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sense" }
+    },
+    "symbols": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/symbol" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sense": {
+      "description": "Một NGHĨA của một từ. Hai nghĩa cùng mặt chữ (이 = răng, 이 = hai) là hai sense khác id, cùng term.",
+      "type": "object",
+      "required": ["id", "term", "reading", "meaning", "pos", "level"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/itemId" },
+        "term": { "type": "string", "minLength": 1 },
+        "reading": {
+          "description": "Phiên âm: romaja (Hàn, Revised Romanization), pinyin có dấu (Trung), IPA (Anh), romaji (Nhật).",
+          "type": "string",
+          "minLength": 1
+        },
+        "meaning": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "pos": {
+          "type": "string",
+          "enum": ["noun", "pronoun", "verb", "adjective", "adverb", "particle", "number", "counter", "interjection", "expression", "ending"]
+        },
+        "hanviet": {
+          "description": "Âm Hán–Việt nếu là từ gốc Hán (Hàn/Trung/Nhật).",
+          "type": "string"
+        },
+        "hanja": { "description": "Chữ Hán gốc (Hàn/Nhật).", "type": "string" },
+        "level": { "$ref": "common.schema.json#/$defs/level" },
+        "exam_tags": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^(topik1|topik2|hsk[1-6]|a1|a2|b1|b2|jlpt_n[1-5])$" },
+          "uniqueItems": true
+        },
+        "topics": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "uniqueItems": true
+        },
+        "image": { "$ref": "common.schema.json#/$defs/imageKey" },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "examples": {
+          "type": "array",
+          "items": { "$ref": "common.schema.json#/$defs/example" },
+          "maxItems": 3
+        },
+        "note": { "$ref": "common.schema.json#/$defs/localizedText" }
+      },
+      "additionalProperties": false
+    },
+    "symbol": {
+      "description": "Chữ cái / âm / ký hiệu học ở L0: jamo Hangul, thanh mẫu–vận mẫu pinyin, âm IPA, kana.",
+      "type": "object",
+      "required": ["id", "symbol", "kind", "reading", "sound_hint"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/itemId" },
+        "symbol": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["vowel", "compound_vowel", "consonant", "aspirated_consonant", "tense_consonant", "final", "initial", "final_pinyin", "tone", "phoneme", "kana"]
+        },
+        "name": { "description": "Tên gọi của ký hiệu (ㄱ = 기역).", "type": "string" },
+        "reading": { "type": "string", "minLength": 1 },
+        "sound_hint": { "$ref": "common.schema.json#/$defs/localizedText" },
+        "stroke_count": { "type": "integer", "minimum": 1 },
+        "stroke_asset": {
+          "description": "Tên file SVG thứ tự nét (dùng cho trace_character).",
+          "type": "string",
+          "pattern": "^[a-z0-9_\\-]+\\.svg$"
+        },
+        "audio": { "$ref": "common.schema.json#/$defs/audioRef" },
+        "note": { "$ref": "common.schema.json#/$defs/localizedText" }
+      },
+      "additionalProperties": false
+    }
+  }
+}
