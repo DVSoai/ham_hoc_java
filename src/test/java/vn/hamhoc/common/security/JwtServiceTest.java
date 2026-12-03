@@ -58,7 +58,7 @@ class JwtServiceTest {
     }
 
     private static JwtService service(String key, String issuer, Instant now) {
-        var properties = new JwtProperties(key, issuer, ACCESS_TTL, Duration.ofDays(60));
+        var properties = new JwtProperties(key, issuer, ACCESS_TTL, Duration.ofDays(60), Duration.ofDays(180));
         return new JwtService(properties, Clock.fixed(now, ZoneOffset.UTC));
     }
 }

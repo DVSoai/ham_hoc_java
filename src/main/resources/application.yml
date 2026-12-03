@@ -39,6 +39,7 @@ hamhoc:
     issuer: ham-hoc
     access-ttl: 15m
     refresh-ttl: 60d
+    guest-refresh-ttl: 180d
   app:
     min-version: ${HAMHOC_MIN_APP_VERSION:1.0.0}
 

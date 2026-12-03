@@ -40,6 +40,7 @@ class AuthServiceImplTest {
 
     private static final Instant NOW = Instant.parse("2026-12-02T08:00:00Z");
     private static final Duration REFRESH_TTL = Duration.ofDays(60);
+    private static final Duration GUEST_REFRESH_TTL = Duration.ofDays(180);
     private static final String RAW_TOKEN = "old-test-refresh-token";
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID DEVICE_ID = UUID.randomUUID();
@@ -58,7 +59,7 @@ class AuthServiceImplTest {
             devices,
             tokens,
             jwt,
-            new JwtProperties("a".repeat(32), "ham-hoc", Duration.ofMinutes(15), REFRESH_TTL),
+            new JwtProperties("a".repeat(32), "ham-hoc", Duration.ofMinutes(15), REFRESH_TTL, GUEST_REFRESH_TTL),
             Clock.fixed(NOW, ZoneOffset.UTC),
             email, mock(LoginAttemptLimiter.class),
             new AccountStatusService(users, tokens, Clock.fixed(NOW, ZoneOffset.UTC)), passwords, events
@@ -90,7 +91,7 @@ class AuthServiceImplTest {
         assertThat(token.getValue().tokenHash())
                 .isEqualTo(RefreshTokenCodec.hash(response.refreshToken()))
                 .isNotEqualTo(response.refreshToken());
-        assertThat(token.getValue().expiresAt()).isEqualTo(NOW.plus(REFRESH_TTL));
+        assertThat(token.getValue().expiresAt()).isEqualTo(NOW.plus(GUEST_REFRESH_TTL));
         assertThat(response.user().isGuest()).isTrue();
         assertThat(response.accessToken()).isEqualTo("test-access-token");
         assertThat(response.expiresIn()).isEqualTo(900);

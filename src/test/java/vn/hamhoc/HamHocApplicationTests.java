@@ -603,6 +603,49 @@ class HamHocApplicationTests {
     }
 
     @Test
+    void guestCreationAndRotationBothIssueA180DayRefreshToken() throws Exception {
+        var guest = createGuest();
+        String token = guest.get("refresh_token").stringValue();
+        assertRefreshTtl(token, 180);
+        var rotated = read(refresh(token).andExpect(status().isOk()));
+        assertRefreshTtl(rotated.get("refresh_token").stringValue(), 180);
+    }
+
+    @Test
+    void emailUpgradeKeepsTheCurrentExpiryAndNextRotationUses60Days() throws Exception {
+        var guest = createGuest();
+        String token = guest.get("refresh_token").stringValue();
+        assertRefreshTtl(token, 180);
+        register(guest, "refresh-ttl-email@example.com");
+        assertRefreshTtl(token, 180);
+        var rotated = read(refresh(token).andExpect(status().isOk()));
+        assertRefreshTtl(rotated.get("refresh_token").stringValue(), 60);
+    }
+
+    @Test
+    void googleUpgradeKeepsTheCurrentExpiryAndNextRotationUses60Days() throws Exception {
+        var guest = createGuest();
+        String token = guest.get("refresh_token").stringValue();
+        assertRefreshTtl(token, 180);
+        upgradeGoogle(guest, googleToken("refresh-ttl-google", "refresh-ttl-google@example.com"))
+                .andExpect(status().isOk());
+        assertRefreshTtl(token, 180);
+        var rotated = read(refresh(token).andExpect(status().isOk()));
+        assertRefreshTtl(rotated.get("refresh_token").stringValue(), 60);
+    }
+
+    private void assertRefreshTtl(String token, long days) throws Exception {
+        var digest = java.security.MessageDigest.getInstance("SHA-256");
+        String hash = java.util.HexFormat.of().formatHex(
+                digest.digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        long seconds = jdbc.queryForObject("""
+                select extract(epoch from (expires_at - created_at))::bigint
+                from refresh_tokens where token_hash = ?
+                """, Long.class, hash);
+        assertThat(seconds).isEqualTo(java.time.Duration.ofDays(days).toSeconds());
+    }
+
+    @Test
     void contentImportsCanonicalPackAndReimportKeepsIdsAndVersions() throws Exception {
         resetContent();
         String auth = contentAdmin();

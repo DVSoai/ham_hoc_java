@@ -103,7 +103,7 @@ public class AuthServiceImpl implements AuthService {
         userRepository.insertDefaultWallet(userId, now);
 
         String refreshToken = RefreshTokenCodec.generate();
-        refreshTokenRepository.insert(newRefreshToken(userId, deviceId, refreshToken, now));
+        refreshTokenRepository.insert(newRefreshToken(userId, deviceId, refreshToken, now, jwtProperties.guestRefreshTtl()));
 
         TokenResp tokens = issueTokens(new AuthUser(userId, LEARNER_ROLE, true), refreshToken);
         return new GuestResp(
@@ -149,7 +149,8 @@ public class AuthServiceImpl implements AuthService {
         }
 
         String nextToken = RefreshTokenCodec.generate();
-        RefreshTokenEntity replacement = newRefreshToken(user.id(), deviceId, nextToken, now);
+        Duration refreshTtl = user.guest() ? jwtProperties.guestRefreshTtl() : jwtProperties.refreshTtl();
+        RefreshTokenEntity replacement = newRefreshToken(user.id(), deviceId, nextToken, now, refreshTtl);
         refreshTokenRepository.insert(replacement);
 
         if (refreshTokenRepository.revoke(current.id(), replacement.id(), now) != 1) {
@@ -241,7 +242,7 @@ public class AuthServiceImpl implements AuthService {
         deviceRepository.insert(new DeviceEntity(deviceId, user.id(), platform, appVersion, now));
         userRepository.updateLastActiveAt(user.id(), now);
         String refreshToken = RefreshTokenCodec.generate();
-        refreshTokenRepository.insert(newRefreshToken(user.id(), deviceId, refreshToken, now));
+        refreshTokenRepository.insert(newRefreshToken(user.id(), deviceId, refreshToken, now, jwtProperties.refreshTtl()));
         return issueTokens(new AuthUser(user.id(), user.role(), false), refreshToken);
     }
 
@@ -396,14 +397,14 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private RefreshTokenEntity newRefreshToken(
-            UUID userId, UUID deviceId, String rawToken, Instant now
+            UUID userId, UUID deviceId, String rawToken, Instant now, Duration refreshTtl
     ) {
         return new RefreshTokenEntity(
                 UUID.randomUUID(),
                 userId,
                 deviceId,
                 RefreshTokenCodec.hash(rawToken),
-                now.plus(jwtProperties.refreshTtl()),
+                now.plus(refreshTtl),
                 null,
                 null,
                 now

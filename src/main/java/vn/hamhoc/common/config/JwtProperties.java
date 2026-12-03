@@ -1,6 +1,7 @@
 package vn.hamhoc.common.config;
 
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
@@ -13,7 +14,8 @@ public record JwtProperties(
         String secret,
         String issuer,
         Duration accessTtl,
-        Duration refreshTtl
+        Duration refreshTtl,
+        @NotNull Duration guestRefreshTtl
 ) {
     @AssertTrue(message = "HAMHOC_JWT_SECRET is required and must contain at least 32 UTF-8 bytes")
     public boolean isSecretValid() {
