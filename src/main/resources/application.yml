@@ -25,6 +25,9 @@ mybatis:
     map-underscore-to-camel-case: true
 
 hamhoc:
+  google:
+    client-ids: ${HAMHOC_GOOGLE_CLIENT_IDS:990180102360-60nakake1jo0qd9k5avsqbaj8puk0opb.apps.googleusercontent.com,990180102360-ri1p4qsgg17dltrkutc6qsqm2llfsi4o.apps.googleusercontent.com}
+    jwks-uri: https://www.googleapis.com/oauth2/v3/certs
   account:
     purge-after: ${HAMHOC_ACCOUNT_PURGE_AFTER:P30D}
   jwt:
