@@ -58,6 +58,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/v1/me").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
+                        .requestMatchers(HttpMethod.POST, "/v1/admin/content/import").hasAnyRole("EDITOR", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/v1/admin/content/releases").hasAnyRole("EDITOR", "ADMIN")
                         .requestMatchers("/admin/**", "/v1/admin/content/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .build();

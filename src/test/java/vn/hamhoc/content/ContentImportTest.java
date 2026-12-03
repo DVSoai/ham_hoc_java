@@ -96,8 +96,10 @@ class ContentImportTest {
         assertThat(summary.updatedLessons()).isEqualTo(1);
         assertThat(summary.draftVersion()).isEqualTo(4);
         verify(repository).includeLesson(draft.id(), saved);
-        verify(repository).replaceLessonItems(eq(changed), any(), any(), any());
-        verify(repository, never()).replaceLessonItems(eq(unchanged), any(), any(), any());
+        verify(repository).appendLessonVersion(eq(saved), any(), any(), any(), eq(admin));
+        verify(repository, never()).appendLessonVersion(
+                eq(new ContentRepository.SavedLesson(unchanged, 1, ContentRepository.Change.UNCHANGED)),
+                any(), any(), any(), eq(admin));
         verify(events).publishEvent(any(ContentService.ContentAudit.class));
     }
 
@@ -116,7 +118,7 @@ class ContentImportTest {
                 .isEqualTo(new ContentRepository.SavedLesson(lesson, 7, ContentRepository.Change.UNCHANGED));
         verify(jdbc, never()).queryForObject(anyString(), org.mockito.ArgumentMatchers
                 .<org.springframework.jdbc.core.RowMapper<ContentRepository.SavedLesson>>any(),
-                any(), any(), any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any());
     }
 
     private List<ContentImportValidator.Upload> sampleUnit() throws Exception {

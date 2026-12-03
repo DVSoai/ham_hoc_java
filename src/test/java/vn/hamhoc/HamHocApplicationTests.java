@@ -618,7 +618,7 @@ class HamHocApplicationTests {
         var exerciseIds = jdbc.queryForList("select id from exercises order by id");
         var senses = jdbc.queryForList("select id from senses order by code");
         var symbols = jdbc.queryForList("select id from symbols order by code");
-        assertThat(jdbc.queryForObject("select count(*) from lessons where status = 'draft'", Integer.class)).isEqualTo(6);
+        assertThat(jdbc.queryForObject("select count(*) from lessons where status = 'active' and published_version is null", Integer.class)).isEqualTo(6);
         assertThat(jdbc.queryForObject("select count(*) from lesson_new_items", Integer.class)).isPositive();
         assertThat(jdbc.queryForObject("select count(*) from exercise_targets", Integer.class)).isPositive();
 
@@ -665,7 +665,12 @@ class HamHocApplicationTests {
                 select rl.lesson_version from release_lessons rl join lessons l on l.id = rl.lesson_id
                 where l.code = ?
                 """, Integer.class, code)).isEqualTo(2);
-        assertThat(contentCounts()).containsExactly(3, 6, 69, 19, 11, 0, 1);
+        int revisedExercises = jdbc.queryForObject("""
+                select count(*) from exercises e join lessons l on l.id = e.lesson_id
+                where l.code = ? and e.lesson_version = 2
+                """, Integer.class, code);
+        assertThat(revisedExercises).isPositive();
+        assertThat(contentCounts()).containsExactly(3, 6, 69 + revisedExercises, 19, 11, 0, 1);
     }
 
     @Test
@@ -755,14 +760,14 @@ class HamHocApplicationTests {
         mvc.perform(contentRelease(draft, "publish").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("published"))
                 .andExpect(jsonPath("$.published_by").isString()).andExpect(jsonPath("$.published_at").isNotEmpty());
-        assertThat(jdbc.queryForObject("select count(*) from lessons where status = 'published'", Integer.class))
+        assertThat(jdbc.queryForObject("select count(*) from lessons where published_version is not null", Integer.class))
                 .isEqualTo(6);
         mvc.perform(contentRelease(draft, "publish").header("Authorization", auth))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
     }
 
     @Test
-    void contentRollbackOnlyChangesReleaseStatusAndAdminRoutesRequireRole() throws Exception {
+    void contentFirstReleaseRollbackClearsPointersAndAdminRoutesRequireRole() throws Exception {
         resetContent();
         String auth = contentAdmin();
         String user = bearer(createGuest());
@@ -778,8 +783,8 @@ class HamHocApplicationTests {
         mvc.perform(contentRelease(id, "publish").header("Authorization", auth)).andExpect(status().isOk());
         mvc.perform(contentRelease(id, "rollback").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("rolled_back"));
-        assertThat(jdbc.queryForObject("select count(*) from lessons where status = 'published'", Integer.class))
-                .isEqualTo(6);
+        assertThat(jdbc.queryForObject("select count(*) from lessons where published_version is not null", Integer.class))
+                .isZero();
     }
 
     @Test
@@ -793,6 +798,102 @@ class HamHocApplicationTests {
                 where min_app_version = '1.0.0' and jsonb_typeof(payload_schema) = 'object'
                 """, Integer.class)).isEqualTo(25);
     }
+
+    private static final String VERSIONED_LESSON = "vi-ko.l0.u1.l01";
+
+    @Test
+    void importingV2LeavesV1VisibleAndLessonActive() throws Exception {
+        var releases = prepareSecondRelease();
+        assertThat(visibleExercises()).isEqualTo(releases.v1Exercises());
+        assertThat(contentVersion()).containsEntry("status", "active").containsEntry("version", 2)
+                .containsEntry("published_version", 1);
+        assertThat(jdbc.queryForObject("""
+                select v.document ->> 'estimated_minutes' from lesson_versions v
+                join lessons l on l.id = v.lesson_id and l.published_version = v.version
+                where l.code = ?
+                """, String.class, VERSIONED_LESSON)).isEqualTo("5");
+    }
+
+    @Test
+    void publishingV2MovesThePointerAndPreservesV1ExerciseIds() throws Exception {
+        var releases = prepareSecondRelease();
+        publishContent(releases.auth(), releases.second());
+        assertThat(contentVersion()).containsEntry("published_version", 2);
+        assertThat(visibleExercises()).isNotEmpty().doesNotContainAnyElementsOf(releases.v1Exercises());
+        assertThat(jdbc.queryForList("""
+                select e.id from exercises e join lessons l on l.id = e.lesson_id
+                where l.code = ? and e.lesson_version = 1 order by e.sort
+                """, UUID.class, VERSIONED_LESSON)).isEqualTo(releases.v1Exercises());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from exercise_targets t join exercises e on e.id = t.exercise_id
+                join lessons l on l.id = e.lesson_id where l.code = ? and e.lesson_version = 1
+                """, Integer.class, VERSIONED_LESSON)).isPositive();
+    }
+
+    @Test
+    void rollingBackV2RestoresV1() throws Exception {
+        var releases = prepareSecondRelease();
+        publishContent(releases.auth(), releases.second());
+        mvc.perform(contentRelease(releases.second(), "rollback").header("Authorization", releases.auth()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("rolled_back"));
+        assertThat(contentVersion()).containsEntry("published_version", 1).containsEntry("version", 2);
+        assertThat(visibleExercises()).isEqualTo(releases.v1Exercises());
+    }
+
+    @Test
+    void rollingBackAnOlderPublishedReleaseReturnsConflict() throws Exception {
+        var releases = prepareSecondRelease();
+        publishContent(releases.auth(), releases.second());
+        mvc.perform(contentRelease(releases.first(), "rollback").header("Authorization", releases.auth()))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.error.code").value("conflict"));
+        assertThat(contentVersion()).containsEntry("published_version", 2);
+    }
+
+    @Test
+    void editorCanImportAndListButCannotPublishOrRollback() throws Exception {
+        resetContent();
+        var editor = createGuest();
+        jdbc.update("update users set role = 'editor' where id = ?::uuid", userId(editor));
+        var draft = read(importContent(bearer(editor), contentPack()).andExpect(status().isOk()))
+                .get("draft_id").stringValue();
+        mvc.perform(get("/v1/admin/content/releases").header("Authorization", bearer(editor)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(draft));
+        mvc.perform(contentRelease(draft, "publish").header("Authorization", bearer(editor)))
+                .andExpect(status().isForbidden());
+        publishContent(contentAdmin(), draft);
+        mvc.perform(contentRelease(draft, "rollback").header("Authorization", bearer(editor)))
+                .andExpect(status().isForbidden());
+    }
+
+    private Releases prepareSecondRelease() throws Exception {
+        resetContent();
+        String auth = contentAdmin();
+        var pack = contentPack();
+        String first = read(importContent(auth, pack).andExpect(status().isOk())).get("draft_id").stringValue();
+        publishContent(auth, first);
+        var visible = visibleExercises();
+        editContent(pack, "l0_u1/lesson_01.json", tree -> tree.put("estimated_minutes", 6));
+        String second = read(importContent(auth, pack).andExpect(status().isOk())
+                .andExpect(jsonPath("$.updated_lessons").value(1))).get("draft_id").stringValue();
+        return new Releases(auth, first, second, visible);
+    }
+
+    private void publishContent(String auth, String release) throws Exception {
+        mvc.perform(contentRelease(release, "publish").header("Authorization", auth)).andExpect(status().isOk());
+    }
+
+    private Map<String, Object> contentVersion() {
+        return jdbc.queryForMap("select status, version, published_version from lessons where code = ?", VERSIONED_LESSON);
+    }
+
+    private List<UUID> visibleExercises() {
+        return jdbc.queryForList("""
+                select e.id from exercises e join lessons l on l.id = e.lesson_id
+                where l.code = ? and e.lesson_version = l.published_version order by e.sort
+                """, UUID.class, VERSIONED_LESSON);
+    }
+
+    private record Releases(String auth, String first, String second, List<UUID> v1Exercises) {}
 
     private void resetContent() {
         jdbc.update("truncate content_releases, units, lexemes, symbols, topics, media_assets cascade");

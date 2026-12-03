@@ -78,7 +78,7 @@ class ContentService {
             var saved = repository.saveLesson(units.get(unitCode(tree)), tree);
             lessonCount.add(saved.change());
             if (saved.change() != ContentRepository.Change.UNCHANGED) {
-                repository.replaceLessonItems(saved.id(), tree, senses, symbols);
+                repository.appendLessonVersion(saved, tree, senses, symbols, admin);
                 repository.includeLesson(draft.id(), saved);
             }
         }
@@ -170,10 +170,10 @@ class ContentService {
     @Transactional
     public ContentRepository.Release rollback(UUID id, UUID admin) {
         var release = lockedRelease(id);
-        if (!"published".equals(release.status())) {
-            throw new ApiException(ErrorCode.CONFLICT, "Chỉ có thể thu hồi bản đã phát hành");
+        if (!"published".equals(release.status()) || !repository.isLatestPublished(release)) {
+            throw new ApiException(ErrorCode.CONFLICT, "Chỉ có thể thu hồi bản đang phát hành mới nhất");
         }
-        repository.rollback(id);
+        repository.rollback(release);
         events.publishEvent(new ContentAudit("rollback_release", admin, id, null));
         return requireRelease(id);
     }

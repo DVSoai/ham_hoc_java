@@ -33,11 +33,21 @@ create table lessons (
     kind varchar not null check (kind in ('alphabet', 'vocabulary', 'grammar', 'dialogue', 'practice', 'review', 'checkpoint')),
     title varchar not null,
     est_minutes int not null check (est_minutes > 0),
-    status varchar not null check (status in ('planned', 'draft', 'published', 'archived')),
+    status varchar not null check (status in ('planned', 'active', 'archived')),
     version int not null check (version > 0),
+    published_version int,
     sort int not null,
-    import_document jsonb not null default '{}'
+    check (published_version is null or published_version between 1 and version)
 );
+create table lesson_versions (
+    lesson_id uuid not null references lessons on delete cascade,
+    version int not null check (version > 0),
+    document jsonb not null,
+    created_by uuid references users on delete set null,
+    created_at timestamptz not null,
+    primary key (lesson_id, version)
+);
+alter table lessons add foreign key (id, published_version) references lesson_versions;
 create table exercise_types (
     code varchar primary key,
     name varchar not null,
@@ -47,11 +57,13 @@ create table exercise_types (
 create table exercises (
     id uuid primary key default gen_random_uuid(),
     lesson_id uuid not null references lessons on delete cascade,
+    lesson_version int not null,
     type varchar not null references exercise_types,
     key varchar(5) not null,
     payload jsonb not null,
     sort int not null,
-    unique (lesson_id, key)
+    foreign key (lesson_id, lesson_version) references lesson_versions,
+    unique (lesson_id, lesson_version, key)
 );
 create table lexemes (
     id uuid primary key default gen_random_uuid(),
@@ -118,10 +130,12 @@ create table symbols (
 create table lesson_new_items (
     id uuid primary key default gen_random_uuid(),
     lesson_id uuid not null references lessons on delete cascade,
+    lesson_version int not null,
     sense_id uuid references senses,
     symbol_id uuid references symbols,
     check (num_nonnulls(sense_id, symbol_id) = 1),
-    unique nulls not distinct (lesson_id, sense_id, symbol_id)
+    foreign key (lesson_id, lesson_version) references lesson_versions,
+    unique nulls not distinct (lesson_id, lesson_version, sense_id, symbol_id)
 );
 create table exercise_targets (
     id uuid primary key default gen_random_uuid(),
@@ -168,6 +182,7 @@ create table release_lessons (
     release_id uuid not null references content_releases on delete cascade,
     lesson_id uuid not null references lessons,
     lesson_version int not null check (lesson_version > 0),
+    foreign key (lesson_id, lesson_version) references lesson_versions,
     primary key (release_id, lesson_id)
 );
 

@@ -146,7 +146,9 @@ class ContentRepository {
 
     SavedLesson saveLesson(UUID unit, JsonNode lesson) {
         var existing = jdbc.query("""
-                select id, version, import_document = cast(? as jsonb) from lessons where code = ?
+                select l.id, l.version, v.document = cast(? as jsonb)
+                from lessons l join lesson_versions v on v.lesson_id = l.id and v.version = l.version
+                where l.code = ?
                 """, (rs, row) -> new ExistingLesson(rs.getObject(1, UUID.class), rs.getInt(2), rs.getBoolean(3)),
                 lesson.toString(), value(lesson, "id")).stream().findFirst();
         if (existing.isPresent() && existing.get().unchanged()) {
@@ -154,33 +156,40 @@ class ContentRepository {
             return new SavedLesson(row.id(), row.version(), Change.UNCHANGED);
         }
         return jdbc.queryForObject("""
-                insert into lessons (unit_id, code, kind, title, est_minutes, status, version, sort, import_document)
-                values (?, ?, ?, ?, ?, 'draft', 1, ?, cast(? as jsonb))
+                insert into lessons (unit_id, code, kind, title, est_minutes, status, version, sort)
+                values (?, ?, ?, ?, ?, 'active', 1, ?)
                 on conflict (code) do update set kind = excluded.kind, title = excluded.title,
-                    est_minutes = excluded.est_minutes, status = 'draft', version = lessons.version + 1,
-                    sort = excluded.sort, import_document = excluded.import_document
+                    est_minutes = excluded.est_minutes, version = lessons.version + 1,
+                    sort = excluded.sort
                 returning id, version
                 """, (rs, row) -> new SavedLesson(rs.getObject(1, UUID.class), rs.getInt(2),
                         existing.isEmpty() ? Change.NEW : Change.UPDATED),
                 unit, value(lesson, "id"), value(lesson, "kind"), title(lesson),
-                lesson.path("estimated_minutes").asInt(), lesson.path("order").asInt(), lesson.toString());
+                lesson.path("estimated_minutes").asInt(), lesson.path("order").asInt());
     }
 
-    void replaceLessonItems(UUID lessonId, JsonNode lesson, Map<String, UUID> senses, Map<String, UUID> symbols) {
-        jdbc.update("delete from lesson_new_items where lesson_id = ?", lessonId);
-        jdbc.update("delete from exercises where lesson_id = ?", lessonId);
+    void appendLessonVersion(SavedLesson saved, JsonNode lesson, Map<String, UUID> senses,
+                             Map<String, UUID> symbols, UUID admin) {
+        UUID lessonId = saved.id();
+        int version = saved.version();
+        jdbc.update("""
+                insert into lesson_versions (lesson_id, version, document, created_by, created_at)
+                values (?, ?, cast(? as jsonb), ?, now())
+                """, lessonId, version, lesson.toString(), admin);
         for (String ref : strings(lesson.path("introduces"))) {
-            jdbc.update("insert into lesson_new_items (lesson_id, sense_id, symbol_id) values (?, ?, ?)",
-                    lessonId, senses.get(ref), symbols.get(ref));
+            jdbc.update("""
+                    insert into lesson_new_items (lesson_id, lesson_version, sense_id, symbol_id)
+                    values (?, ?, ?, ?)
+                    """, lessonId, version, senses.get(ref), symbols.get(ref));
         }
         int sort = 0;
         for (var exercise : lesson.path("exercises")) {
             var payload = (ObjectNode) exercise.deepCopy();
             payload.remove(List.of("id", "type"));
             UUID exerciseId = id("""
-                    insert into exercises (lesson_id, type, key, payload, sort)
-                    values (?, ?, ?, cast(? as jsonb), ?) returning id
-                    """, lessonId, value(exercise, "type"), value(exercise, "id"), payload.toString(), ++sort);
+                    insert into exercises (lesson_id, lesson_version, type, key, payload, sort)
+                    values (?, ?, ?, ?, cast(? as jsonb), ?) returning id
+                    """, lessonId, version, value(exercise, "type"), value(exercise, "id"), payload.toString(), ++sort);
             var refs = new LinkedHashSet<>(strings(exercise.path("practices")));
             for (String ref : refs) {
                 jdbc.update("insert into exercise_targets (exercise_id, sense_id, symbol_id) values (?, ?, ?)",
@@ -228,9 +237,10 @@ class ContentRepository {
 
     int publishLessons(UUID release) {
         return jdbc.update("""
-                update lessons l set status = 'published'
-                from release_lessons rl where rl.release_id = ? and rl.lesson_id = l.id
-                    and rl.lesson_version = l.version and l.status = 'draft'
+                update lessons l set published_version = rl.lesson_version
+                from release_lessons rl join lesson_versions v
+                    on v.lesson_id = rl.lesson_id and v.version = rl.lesson_version
+                where rl.release_id = ? and rl.lesson_id = l.id
                 """, release);
     }
 
@@ -239,8 +249,30 @@ class ContentRepository {
                 admin, now, release);
     }
 
-    void rollback(UUID release) {
-        jdbc.update("update content_releases set status = 'rolled_back' where id = ?", release);
+    boolean isLatestPublished(Release release) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                select not exists (
+                    select from content_releases
+                    where course_id = ? and status = 'published' and version > ?
+                )
+                """, Boolean.class, release.courseId(), release.version()));
+    }
+
+    void rollback(Release release) {
+        jdbc.update("""
+                update lessons l
+                set published_version = (
+                    select prior_lesson.lesson_version
+                    from release_lessons prior_lesson
+                    join content_releases prior on prior.id = prior_lesson.release_id
+                    where prior_lesson.lesson_id = l.id and prior.course_id = ?
+                        and prior.status = 'published' and prior.version < ?
+                    order by prior.version desc limit 1
+                )
+                from release_lessons affected
+                where affected.release_id = ? and affected.lesson_id = l.id
+                """, release.courseId(), release.version(), release.id());
+        jdbc.update("update content_releases set status = 'rolled_back' where id = ?", release.id());
     }
 
     private Optional<Existing> existing(String table, String code, JsonNode document) {
