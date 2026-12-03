@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mail.javamail.JavaMailSender;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,9 +21,9 @@ class EmailCodeDeliveryTest {
         var sender = mock(JavaMailSender.class);
         when(provider.getIfAvailable()).thenReturn(sender);
         var delivery = new EmailCodeDelivery(
-                provider, "support@example.com");
+                provider, "support@example.com", new MockEnvironment());
 
-        var event = new EmailCodeDelivery.Requested("learner@example.com", "012345", "reset");
+        var event = new EmailCodeDelivery.Requested("learner@example.com", "012345", "reset_password");
         delivery.deliver(event);
 
         var captor = ArgumentCaptor.forClass(SimpleMailMessage.class);

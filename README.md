@@ -137,21 +137,30 @@ $env:JAVA_TOOL_OPTIONS = '-Duser.timezone=UTC'
 
 | API | Yêu cầu | Thành công |
 |---|---|---|
-| `POST /v1/auth/upgrade/email` | Bearer của khách và JSON `email`, `password` | 202, gửi mã xác nhận |
+| `POST /v1/auth/upgrade/email` | Bearer của khách và JSON `email`, `password` | 202, `expires_in: 600`, `resend_after: 60` |
 | `POST /v1/auth/upgrade/email/verify` | Bearer của khách và JSON `code` dạng chuỗi | 200, `id` giữ nguyên và `is_guest: false` |
-| `POST /v1/auth/upgrade/email/resend` | Bearer của khách có email đang chờ xác nhận | 202, gửi mã mới |
+| `POST /v1/auth/upgrade/email/resend` | Bearer của khách có email đang chờ xác nhận | 202, `expires_in: 600`, `resend_after: 60` |
 | `POST /v1/auth/login` | JSON `email`, `password` và header `X-Platform: android\|ios` | 200, `access_token`, `refresh_token`, `expires_in` |
 | `POST /v1/auth/forgot-password` | JSON `email` | 202 với cả email đã xác nhận, chưa xác nhận hoặc chưa tồn tại |
 | `POST /v1/auth/reset-password` | JSON `email`, `code` dạng chuỗi và `password` mới | 204 |
 | `POST /v1/auth/logout` | Bearer và JSON `refresh_token` của thiết bị, hoặc `all_devices: true` | 204 |
 | `DELETE /v1/me` | Bearer | 204, đánh dấu xóa và thu hồi toàn bộ phiên làm mới |
 
-Mật khẩu mới dài ít nhất 8 ký tự và tối đa 72 byte UTF-8. Mã email có 6 chữ số (giữ số 0 đầu), dùng một lần, hết hạn sau 10 phút và bị vô hiệu sau 5 lần nhập sai. Mã xác nhận chỉ tạo identity khi được xác minh. Email đã được tài khoản khác xác nhận trả `409 identity_in_use` ở bước xác minh.
+Nâng cấp gồm hai bước: gửi email và mật khẩu, sau đó nhập mã xác nhận. Tài khoản vẫn là khách và chưa lưu địa chỉ email vào `users` cho tới khi mã hợp lệ. Email đã thuộc tài khoản khác trả `409 identity_in_use` khi gửi hoặc nếu có tài khoản khác xác nhận trước.
 
-Số lượt gửi được giới hạn theo email và tài khoản, riêng theo mục đích xác nhận hoặc đặt lại mật khẩu. Mỗi mục đích có tối đa 5 lượt/giờ, gồm cả lượt gửi đầu, với ít nhất 60 giây giữa hai lượt. Sau khi xóa tài khoản, lượt gửi từ tài khoản đã xóa vẫn tính vào hạn mức theo giờ, còn khoảng nghỉ 60 giây của tài khoản đó được bỏ qua. Đặt lại mật khẩu thu hồi các refresh token cũ. Xóa tài khoản giải phóng địa chỉ email ngay và giữ dữ liệu học tập cho scheduler xóa hẳn sau 30 ngày.
+Mật khẩu mới dài ít nhất 8 ký tự và tối đa 72 byte UTF-8. Mã có 6 chữ số (giữ số 0 đầu), hết hạn sau 10 phút và bị vô hiệu sau 5 lần nhập sai. Mã sai hoặc hết hạn trả 422 với `code_invalid` hoặc `code_expired`. Mỗi email và mỗi tài khoản có tối đa 5 lượt gửi trong một giờ, cách nhau ít nhất 60 giây, tính chung mã xác nhận và mã đặt lại mật khẩu. Yêu cầu quên mật khẩu bị giới hạn vẫn trả 202 và không gửi email. Đặt lại mật khẩu thu hồi các refresh token cũ.
 
-Đăng nhập áp dụng giới hạn riêng cho email và IP trong PostgreSQL. Sau 10 lần sai trong 15 phút, phạm vi tương ứng bị khóa thêm 15 phút. API dùng IP kết nối trực tiếp từ `getRemoteAddr()`. Spring tắt xử lý forwarded headers và bỏ qua `X-Forwarded-For`, kể cả khi có proxy. Sau reverse proxy, giới hạn IP sẽ tính theo địa chỉ của proxy cho tới khi có cấu hình trusted proxy riêng.
+| Trạng thái | Hành vi |
+|---|---|
+| `pending` | Dự phòng trong schema. Luồng hiện tại chưa tạo tài khoản ở trạng thái này. |
+| `active` | Trạng thái lúc tạo khách. Có thể dùng app và nâng cấp email. |
+| `locked` | Service nội bộ đặt lý do khóa và thu hồi refresh token. Đăng nhập với mật khẩu đúng trả 403 `account_locked` khi khóa còn hiệu lực. Đăng nhập hoặc refresh có thể tự mở khóa khi hết hạn, và refresh token đã thu hồi vẫn bị từ chối. |
+| `deleted` | Chặn đăng nhập, thu hồi refresh token, giải phóng email và xóa mã cùng các phương thức đăng nhập. |
 
-SMTP lấy cấu hình Spring Mail qua `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` và tùy chọn xác thực/TLS. Đặt `HAMHOC_MAIL_FROM` theo môi trường triển khai. Mã chỉ gửi qua email và không ghi ra log.
+Tác vụ chạy mỗi giờ. Tài khoản đã xóa được giữ **30 ngày** mặc định qua `hamhoc.account.purge-after=P30D` (biến môi trường `HAMHOC_ACCOUNT_PURGE_AFTER`), sau đó xóa hẳn theo quan hệ cascade. Các mã đã dùng hoặc hết hạn quá một ngày cũng được dọn.
 
-`./mvnw verify` dùng Testcontainers với PostgreSQL 16 theo mặc định. Khi Docker không khả dụng, có thể chạy cùng bộ kiểm thử với một **database PostgreSQL 16 riêng cho test** bằng `HAMHOC_TEST_JDBC_URL`, `HAMHOC_TEST_DB_USER` và `HAMHOC_TEST_DB_PASSWORD`.
+Sau 10 lần đăng nhập sai trong 15 phút theo email hoặc IP, phạm vi tương ứng bị khóa thêm 15 phút và API trả 429. Bộ đếm dùng Caffeine, áp dụng cho triển khai một instance. IP lấy từ `getRemoteAddr()`; cấu hình bỏ qua `X-Forwarded-For`. Sau reverse proxy, giới hạn IP tính theo địa chỉ kết nối của proxy.
+
+SMTP lấy cấu hình Spring Mail qua `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` và tùy chọn xác thực/TLS. Đặt `HAMHOC_MAIL_FROM` theo môi trường. Profile `local` ghi mã vào log khi chưa cấu hình SMTP và không ghi địa chỉ người nhận. Các profile triển khai không ghi mã hoặc email.
+
+`./mvnw verify` dùng Testcontainers với PostgreSQL 16 theo mặc định. Có thể chọn image PostgreSQL tương thích qua `HAMHOC_TEST_POSTGRES_IMAGE`. Khi Docker không khả dụng, có thể chạy cùng bộ kiểm thử với một **database PostgreSQL 16 riêng cho test** bằng `HAMHOC_TEST_JDBC_URL`, `HAMHOC_TEST_DB_USER` và `HAMHOC_TEST_DB_PASSWORD`.

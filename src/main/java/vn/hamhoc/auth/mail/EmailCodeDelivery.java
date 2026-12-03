@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
@@ -24,13 +25,15 @@ public class EmailCodeDelivery {
 
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String from;
+    private final Environment environment;
 
     public EmailCodeDelivery(
             ObjectProvider<JavaMailSender> mailSender,
-            @Value("${hamhoc.mail.from:}") String from
+            @Value("${hamhoc.mail.from:}") String from, Environment environment
     ) {
         this.mailSender = mailSender;
         this.from = from;
+        this.environment = environment;
     }
 
     @Async
@@ -39,7 +42,11 @@ public class EmailCodeDelivery {
         try {
             JavaMailSender sender = mailSender.getIfAvailable();
             if (sender == null) {
-                log.warn("Chưa cấu hình SMTP để gửi mã email");
+                if (environment.matchesProfiles("local")) {
+                    log.info("Mã email Ham Học (local): {}", request.code());
+                } else {
+                    log.warn("Chưa cấu hình SMTP để gửi mã email");
+                }
                 return;
             }
             if (from.isBlank()) {
@@ -50,7 +57,7 @@ public class EmailCodeDelivery {
             var message = new SimpleMailMessage();
             message.setFrom(from);
             message.setTo(request.email());
-            String action = "verify".equals(request.purpose()) ? "xác nhận email" : "đặt lại mật khẩu";
+            String action = "verify_email".equals(request.purpose()) ? "xác nhận email" : "đặt lại mật khẩu";
             message.setSubject("Mã " + action + " Ham Học");
             message.setText("Mã " + action + " của bạn: " + request.code()
                     + "\nMã hết hạn sau 10 phút. Nếu bạn không yêu cầu, hãy bỏ qua email này.");

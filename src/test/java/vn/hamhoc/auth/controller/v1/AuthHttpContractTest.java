@@ -202,7 +202,10 @@ class AuthHttpContractTest {
         UUID userId = authenticate();
         mvc.perform(post("/v1/auth/upgrade/email").header("Authorization", "Bearer test-access")
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isAccepted());
+                .andExpect(status().isAccepted())
+                .andExpect(content().json("""
+                        {"expires_in":600,"resend_after":60}
+                        """, JsonCompareMode.STRICT));
         verify(authService).upgradeEmail(userId, "person@example.com", "password1");
 
         mvc.perform(post("/v1/auth/upgrade/email/verify").header("Authorization", "Bearer test-access")

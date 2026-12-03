@@ -25,6 +25,8 @@ mybatis:
     map-underscore-to-camel-case: true
 
 hamhoc:
+  account:
+    purge-after: ${HAMHOC_ACCOUNT_PURGE_AFTER:P30D}
   jwt:
     secret: ${HAMHOC_JWT_SECRET}
     issuer: ham-hoc

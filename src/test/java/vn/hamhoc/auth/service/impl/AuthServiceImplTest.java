@@ -5,11 +5,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.mockito.ArgumentCaptor;
 import vn.hamhoc.auth.model.entity.DeviceEntity;
+import vn.hamhoc.auth.mail.EmailCodeDelivery;
 import vn.hamhoc.auth.model.entity.RefreshTokenEntity;
 import vn.hamhoc.auth.model.entity.UserEntity;
 import vn.hamhoc.auth.repository.DeviceRepository;
 import vn.hamhoc.auth.repository.EmailAuthRepository;
-import vn.hamhoc.auth.repository.LoginAttemptRepository;
+import vn.hamhoc.auth.service.LoginAttemptLimiter;
+import vn.hamhoc.auth.service.AccountStatusService;
 import vn.hamhoc.auth.repository.RefreshTokenRepository;
 import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.common.config.JwtProperties;
@@ -47,6 +49,9 @@ class AuthServiceImplTest {
     private final DeviceRepository devices = mock(DeviceRepository.class);
     private final RefreshTokenRepository tokens = mock(RefreshTokenRepository.class);
     private final JwtService jwt = mock(JwtService.class);
+    private final EmailAuthRepository email = mock(EmailAuthRepository.class);
+    private final PasswordEncoder passwords = mock(PasswordEncoder.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
 
     private final AuthServiceImpl service = new AuthServiceImpl(
             users,
@@ -55,8 +60,8 @@ class AuthServiceImplTest {
             jwt,
             new JwtProperties("a".repeat(32), "ham-hoc", Duration.ofMinutes(15), REFRESH_TTL),
             Clock.fixed(NOW, ZoneOffset.UTC),
-            mock(EmailAuthRepository.class), mock(LoginAttemptRepository.class), mock(PasswordEncoder.class),
-            mock(ApplicationEventPublisher.class)
+            email, mock(LoginAttemptLimiter.class),
+            new AccountStatusService(users, tokens, Clock.fixed(NOW, ZoneOffset.UTC)), passwords, events
     );
 
     @Test
@@ -151,6 +156,73 @@ class AuthServiceImplTest {
         verify(tokens, never()).insert(any());
         verify(users, never()).findById(any());
         verifyNoInteractions(jwt);
+    }
+
+    @Test
+    void stagesHashedCodeAndPasswordOnlyWhenSendLimitsAllow() {
+        String address = "learner@example.com";
+        when(users.lockById(USER_ID)).thenReturn(new UserEntity(
+                USER_ID, "learner", true, "active", "UTC", NOW));
+        when(passwords.encode("strong-password")).thenReturn("bcrypt-hash");
+        when(email.canSend(USER_ID, address, NOW.minusSeconds(3600), NOW.minusSeconds(60)))
+                .thenReturn(false, true);
+        assertThatThrownBy(() -> service.upgradeEmail(USER_ID, address, "strong-password"))
+                .isInstanceOfSatisfying(ApiException.class, exception ->
+                        assertThat(exception.errorCode()).isEqualTo(ErrorCode.TOO_MANY_REQUESTS));
+        verifyNoInteractions(events);
+
+        service.upgradeEmail(USER_ID, address, "strong-password");
+        var requested = ArgumentCaptor.forClass(EmailCodeDelivery.Requested.class);
+        verify(events).publishEvent(requested.capture());
+        assertThat(requested.getValue().code()).matches("[0-9]{6}");
+        var id = ArgumentCaptor.forClass(UUID.class);
+        var hash = ArgumentCaptor.forClass(String.class);
+        verify(email).insertCode(id.capture(), org.mockito.ArgumentMatchers.eq(USER_ID),
+                org.mockito.ArgumentMatchers.eq(address), org.mockito.ArgumentMatchers.eq("verify_email"),
+                hash.capture(), org.mockito.ArgumentMatchers.eq("bcrypt-hash"),
+                org.mockito.ArgumentMatchers.eq(NOW.plusSeconds(600)), org.mockito.ArgumentMatchers.eq(NOW));
+        assertThat(hash.getValue()).isEqualTo(RefreshTokenCodec.hash(
+                "a".repeat(32) + ":email-code:" + id.getValue() + ":" + requested.getValue().code()));
+    }
+
+    @Test
+    void reportsIncorrectExpiredAndUsedCodesSeparately() {
+        String address = "learner@example.com";
+        var id = UUID.randomUUID();
+        String hash = RefreshTokenCodec.hash("a".repeat(32) + ":email-code:" + id + ":012345");
+        when(users.lockById(USER_ID)).thenReturn(new UserEntity(
+                USER_ID, "learner", true, "active", "UTC", NOW));
+        when(email.findLatestCode(USER_ID, "verify_email")).thenReturn(
+                new EmailAuthRepository.EmailCode(id, address, hash, "bcrypt", 4, NOW.plusSeconds(60), null),
+                new EmailAuthRepository.EmailCode(id, address, hash, "bcrypt", 5, NOW.plusSeconds(60), NOW),
+                new EmailAuthRepository.EmailCode(id, address, hash, "bcrypt", 0, NOW, null));
+        for (var expected : new ErrorCode[]{ErrorCode.CODE_INVALID, ErrorCode.CODE_INVALID, ErrorCode.CODE_EXPIRED}) {
+            assertThatThrownBy(() -> service.verifyUpgradeEmail(USER_ID, "654321"))
+                    .isInstanceOfSatisfying(ApiException.class, exception ->
+                            assertThat(exception.errorCode()).isEqualTo(expected));
+        }
+        verify(email).failCode(id, NOW);
+        verify(email, never()).insertIdentity(any(), any(), any(), any());
+    }
+
+    @Test
+    void verifiesCorrectCodeAndCreatesIdentityOnlyAfterConfirmation() {
+        String address = "learner@example.com";
+        UUID id = UUID.randomUUID();
+        String code = "012345";
+        String hash = RefreshTokenCodec.hash("a".repeat(32) + ":email-code:" + id + ":" + code);
+        when(users.lockById(USER_ID)).thenReturn(new UserEntity(
+                USER_ID, "learner", true, "active", "UTC", NOW));
+        when(email.findLatestCode(USER_ID, "verify_email")).thenReturn(
+                new EmailAuthRepository.EmailCode(id, address, hash, "bcrypt", 0, NOW.plusSeconds(60), null));
+
+        service.verifyUpgradeEmail(USER_ID, code);
+
+        var writes = inOrder(email);
+        writes.verify(email).verifyEmail(USER_ID, address, "bcrypt", NOW);
+        writes.verify(email).insertIdentity(any(UUID.class), org.mockito.ArgumentMatchers.eq(USER_ID),
+                org.mockito.ArgumentMatchers.eq(address), org.mockito.ArgumentMatchers.eq(NOW));
+        writes.verify(email).invalidateCodes(USER_ID, "verify_email", NOW);
     }
 
     private void stubCurrentToken(Instant expiresAt, Instant revokedAt) {

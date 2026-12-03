@@ -14,7 +14,8 @@ import vn.hamhoc.auth.model.resp.TokenResp;
 import vn.hamhoc.auth.repository.DeviceRepository;
 import vn.hamhoc.auth.repository.EmailAuthRepository;
 import vn.hamhoc.auth.repository.RefreshTokenRepository;
-import vn.hamhoc.auth.repository.LoginAttemptRepository;
+import vn.hamhoc.auth.service.LoginAttemptLimiter;
+import vn.hamhoc.auth.service.AccountStatusService;
 import vn.hamhoc.auth.repository.UserRepository;
 import vn.hamhoc.auth.service.AuthService;
 import vn.hamhoc.common.config.JwtProperties;
@@ -40,10 +41,9 @@ public class AuthServiceImpl implements AuthService {
     private static final String DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
     private static final String LEARNER_ROLE = "learner";
     private static final Duration CODE_TTL = Duration.ofMinutes(10);
-    private static final Duration LOGIN_WINDOW = Duration.ofMinutes(15);
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final String VERIFY = "verify";
-    private static final String RESET = "reset";
+    private static final String VERIFY = "verify_email";
+    private static final String RESET = "reset_password";
 
     private final UserRepository userRepository;
     private final DeviceRepository deviceRepository;
@@ -52,7 +52,8 @@ public class AuthServiceImpl implements AuthService {
     private final JwtProperties jwtProperties;
     private final Clock clock;
     private final EmailAuthRepository emailAuth;
-    private final LoginAttemptRepository loginAttempts;
+    private final LoginAttemptLimiter loginAttempts;
+    private final AccountStatusService accountStatus;
     private final PasswordEncoder passwords;
     private final ApplicationEventPublisher events;
     private final String dummyPasswordHash;
@@ -65,7 +66,8 @@ public class AuthServiceImpl implements AuthService {
             JwtProperties jwtProperties,
             Clock clock,
             EmailAuthRepository emailAuth,
-            LoginAttemptRepository loginAttempts,
+            LoginAttemptLimiter loginAttempts,
+            AccountStatusService accountStatus,
             PasswordEncoder passwords,
             ApplicationEventPublisher events
     ) {
@@ -77,6 +79,7 @@ public class AuthServiceImpl implements AuthService {
         this.clock = clock;
         this.emailAuth = emailAuth;
         this.loginAttempts = loginAttempts;
+        this.accountStatus = accountStatus;
         this.passwords = passwords;
         this.events = events;
         this.dummyPasswordHash = passwords.encode(RefreshTokenCodec.generate());
@@ -140,7 +143,7 @@ public class AuthServiceImpl implements AuthService {
             throw new ReusedRefreshTokenException();
         }
 
-        UserEntity user = userRepository.findById(current.userId());
+        UserEntity user = accountStatus.unlockIfExpired(userRepository.findById(current.userId()), now);
         if (user == null || !"active".equals(user.status())) {
             throw invalidRefresh();
         }
@@ -165,22 +168,26 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void upgradeEmail(UUID userId, String email, String password) {
         String normalizedEmail = normalizeEmail(email);
-        String hash = encodePassword(password);
         requireGuest(userId);
-        sendCode(userId, normalizedEmail, VERIFY, true);
-        emailAuth.stageUpgrade(userId, normalizedEmail, hash);
+        emailAuth.lockEmail(normalizedEmail);
+        rejectIfOwned(normalizedEmail);
+        sendCode(userId, normalizedEmail, VERIFY, encodePassword(password), true);
     }
 
     @Override
-    @Transactional(noRollbackFor = InvalidEmailCodeException.class)
+    @Transactional(noRollbackFor = {InvalidEmailCodeException.class, ClaimedEmailException.class})
     public void verifyUpgradeEmail(UUID userId, String code) {
         requireGuest(userId);
-        String email = emailAuth.pendingEmail(userId);
         Instant now = clock.instant();
-        checkCode(userId, email, VERIFY, code, now);
+        var pending = checkCode(userId, null, VERIFY, code, now);
+        emailAuth.lockEmail(pending.email());
+        if (emailAuth.findConfirmedOwner(pending.email()) != null) {
+            emailAuth.invalidateCodes(userId, VERIFY, now);
+            throw new ClaimedEmailException();
+        }
         try {
-            emailAuth.verifyEmail(userId, email, now);
-            emailAuth.insertIdentity(UUID.randomUUID(), userId, email);
+            emailAuth.verifyEmail(userId, pending.email(), pending.passwordHash(), now);
+            emailAuth.insertIdentity(UUID.randomUUID(), userId, pending.email(), now);
         } catch (DuplicateKeyException conflict) {
             throw new ApiException(ErrorCode.IDENTITY_IN_USE);
         }
@@ -191,38 +198,43 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public void resendUpgradeEmail(UUID userId) {
         requireGuest(userId);
-        String email = emailAuth.pendingEmail(userId);
-        if (email == null) {
+        var pending = emailAuth.findLatestCode(userId, VERIFY);
+        if (pending == null) {
             throw new ApiException(ErrorCode.CONFLICT, "Chưa có email chờ xác nhận");
         }
-        sendCode(userId, email, VERIFY, true);
+        emailAuth.lockEmail(pending.email());
+        rejectIfOwned(pending.email());
+        sendCode(userId, pending.email(), VERIFY, pending.passwordHash(), true);
     }
 
     @Override
-    @Transactional(noRollbackFor = LoginDeniedException.class)
+    @Transactional
     public TokenResp login(String email, String password, String platform, String appVersion,
                            String remoteAddress) {
         validateDevice(platform, appVersion);
         validatePasswordBytes(password);
         String normalizedEmail = normalizeEmail(email);
-        loginAttempts.lock("email", normalizedEmail);
-        loginAttempts.lock("ip", remoteAddress);
-        Instant now = clock.instant();
-        if (loginAttempts.isLocked("email", normalizedEmail, now)
-                || loginAttempts.isLocked("ip", remoteAddress, now)) {
-            throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
-        }
+        ensureLoginAllowed(normalizedEmail, remoteAddress);
 
         var credential = emailAuth.findCredential(normalizedEmail);
         String hash = credential == null ? dummyPasswordHash : credential.passwordHash();
         if (!passwords.matches(password, hash) || credential == null) {
-            throw failedLogin(normalizedEmail, remoteAddress, clock.instant());
+            throw failedLogin(normalizedEmail, remoteAddress);
         }
 
+        Instant now = clock.instant();
         UserEntity user = userRepository.lockById(credential.userId());
-        if (!isActive(user) || !Objects.equals(credential, emailAuth.findCredential(normalizedEmail))) {
-            throw failedLogin(normalizedEmail, remoteAddress, clock.instant());
+        if (user == null || !Objects.equals(credential, emailAuth.findCredential(normalizedEmail))) {
+            throw failedLogin(normalizedEmail, remoteAddress);
         }
+        user = accountStatus.unlockIfExpired(user, now);
+        if ("locked".equals(user.status())) {
+            throw new ApiException(ErrorCode.ACCOUNT_LOCKED);
+        }
+        if (!isActive(user)) {
+            throw failedLogin(normalizedEmail, remoteAddress);
+        }
+        ensureLoginAllowed(normalizedEmail, remoteAddress);
 
         loginAttempts.clearEmail(normalizedEmail);
         UUID deviceId = UUID.randomUUID();
@@ -233,12 +245,14 @@ public class AuthServiceImpl implements AuthService {
         return issueTokens(new AuthUser(user.id(), user.role(), false), refreshToken);
     }
 
-    private LoginDeniedException failedLogin(String email, String remoteAddress, Instant now) {
-        Instant windowStart = now.minus(LOGIN_WINDOW);
-        Instant lockUntil = now.plus(LOGIN_WINDOW);
-        boolean emailLocked = loginAttempts.fail("email", email, now, windowStart, lockUntil);
-        boolean ipLocked = loginAttempts.fail("ip", remoteAddress, now, windowStart, lockUntil);
-        return new LoginDeniedException(emailLocked || ipLocked
+    private void ensureLoginAllowed(String email, String remoteAddress) {
+        if (loginAttempts.isLocked(email, remoteAddress)) {
+            throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+    }
+
+    private ApiException failedLogin(String email, String remoteAddress) {
+        return new ApiException(loginAttempts.recordFailure(email, remoteAddress)
                 ? ErrorCode.TOO_MANY_REQUESTS : ErrorCode.INVALID_CREDENTIALS);
     }
 
@@ -249,7 +263,8 @@ public class AuthServiceImpl implements AuthService {
         var credential = emailAuth.findCredential(normalizedEmail);
         if (credential != null && isActive(userRepository.lockById(credential.userId()))
                 && Objects.equals(credential, emailAuth.findCredential(normalizedEmail))) {
-            sendCode(credential.userId(), normalizedEmail, RESET, false);
+            emailAuth.lockEmail(normalizedEmail);
+            sendCode(credential.userId(), normalizedEmail, RESET, null, false);
         }
     }
 
@@ -261,14 +276,15 @@ public class AuthServiceImpl implements AuthService {
         var credential = emailAuth.findCredential(normalizedEmail);
         if (credential == null || !isActive(userRepository.lockById(credential.userId()))
                 || !Objects.equals(credential, emailAuth.findCredential(normalizedEmail))) {
-            throw new InvalidEmailCodeException(RESET);
+            throw new InvalidEmailCodeException(ErrorCode.CODE_INVALID);
         }
 
         UUID userId = credential.userId();
         Instant now = clock.instant();
         checkCode(userId, normalizedEmail, RESET, code, now);
-        emailAuth.updatePassword(userId, passwords.encode(password));
+        emailAuth.updatePassword(userId, passwords.encode(password), now);
         emailAuth.invalidateCodes(userId, RESET, now);
+        emailAuth.invalidateCodes(userId, VERIFY, now);
         refreshTokenRepository.revokeAllForUser(userId, now);
     }
 
@@ -278,11 +294,17 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    // All callers lock the user first, then the address to enforce cross-account limits.
-    private void sendCode(UUID userId, String email, String purpose, boolean rejectIfThrottled) {
-        emailAuth.lockSendAddress(email, purpose);
+    private void rejectIfOwned(String email) {
+        if (emailAuth.findConfirmedOwner(email) != null) {
+            throw new ApiException(ErrorCode.IDENTITY_IN_USE);
+        }
+    }
+
+    // Callers serialize sends by locking the user row and then the normalized email.
+    private void sendCode(UUID userId, String email, String purpose, String passwordHash,
+                          boolean rejectIfThrottled) {
         Instant now = clock.instant();
-        if (!emailAuth.canSend(userId, email, purpose, now.minusSeconds(3600), now.minusSeconds(60))) {
+        if (!emailAuth.canSend(userId, email, now.minusSeconds(3600), now.minusSeconds(60))) {
             if (rejectIfThrottled) {
                 throw new ApiException(ErrorCode.TOO_MANY_REQUESTS);
             }
@@ -292,24 +314,31 @@ public class AuthServiceImpl implements AuthService {
         UUID id = UUID.randomUUID();
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         emailAuth.invalidateCodes(userId, purpose, now);
-        emailAuth.insertCode(id, userId, email, purpose, hashCode(id, code), now.plus(CODE_TTL), now);
+        emailAuth.insertCode(id, userId, email, purpose, hashEmailCode(id, code), passwordHash,
+                now.plus(CODE_TTL), now);
         events.publishEvent(new EmailCodeDelivery.Requested(email, code, purpose));
     }
 
-    private void checkCode(UUID userId, String email, String purpose, String code, Instant now) {
-        var current = emailAuth.findCurrentCode(userId, purpose);
-        if (current == null || !current.email().equals(email) || !now.isBefore(current.expiresAt())) {
-            throw new InvalidEmailCodeException(purpose);
+    private EmailAuthRepository.EmailCode checkCode(UUID userId, String email, String purpose,
+                                                      String code, Instant now) {
+        var current = emailAuth.findLatestCode(userId, purpose);
+        if (current == null || current.usedAt() != null || current.attempts() >= 5
+                || (email != null && !current.email().equals(email))) {
+            throw new InvalidEmailCodeException(ErrorCode.CODE_INVALID);
+        }
+        if (!now.isBefore(current.expiresAt())) {
+            throw new InvalidEmailCodeException(ErrorCode.CODE_EXPIRED);
         }
         if (!MessageDigest.isEqual(current.codeHash().getBytes(StandardCharsets.US_ASCII),
-                hashCode(current.id(), code).getBytes(StandardCharsets.US_ASCII))) {
+                hashEmailCode(current.id(), code).getBytes(StandardCharsets.US_ASCII))) {
             emailAuth.failCode(current.id(), now);
-            throw new InvalidEmailCodeException(purpose);
+            throw new InvalidEmailCodeException(ErrorCode.CODE_INVALID);
         }
+        return current;
     }
 
     // The server secret prevents offline enumeration of six-digit codes from stored hashes.
-    private String hashCode(UUID id, String code) {
+    private String hashEmailCode(UUID id, String code) {
         return RefreshTokenCodec.hash(jwtProperties.secret() + ":email-code:" + id + ":" + code);
     }
 
@@ -413,15 +442,15 @@ public class AuthServiceImpl implements AuthService {
 
     private static final class InvalidEmailCodeException extends ApiException {
 
-        private InvalidEmailCodeException(String purpose) {
-            super(VERIFY.equals(purpose) ? ErrorCode.VERIFICATION_CODE_INVALID : ErrorCode.RESET_CODE_INVALID);
+        private InvalidEmailCodeException(ErrorCode code) {
+            super(code);
         }
     }
 
-    private static final class LoginDeniedException extends ApiException {
+    private static final class ClaimedEmailException extends ApiException {
 
-        private LoginDeniedException(ErrorCode code) {
-            super(code);
+        private ClaimedEmailException() {
+            super(ErrorCode.IDENTITY_IN_USE);
         }
     }
 

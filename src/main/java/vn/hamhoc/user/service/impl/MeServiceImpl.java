@@ -76,9 +76,8 @@ public class MeServiceImpl implements MeService {
         if (users.markDeleted(userId, now) != 1) {
             throw new ApiException(ErrorCode.UNAUTHORIZED);
         }
-        emailAuth.deleteEmailIdentity(userId);
-        emailAuth.invalidateCodes(userId, "verify", now);
-        emailAuth.invalidateCodes(userId, "reset", now);
+        emailAuth.deleteIdentities(userId);
+        emailAuth.deleteCodes(userId);
         tokens.revokeAllForUser(userId, now);
     }
 }

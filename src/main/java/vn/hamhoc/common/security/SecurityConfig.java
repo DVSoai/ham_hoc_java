@@ -55,6 +55,7 @@ public class SecurityConfig {
                         .requestMatchers("/v1/auth/guest", "/v1/auth/refresh",
                                 "/v1/auth/login", "/v1/auth/forgot-password", "/v1/auth/reset-password")
                         .permitAll()
+                        .requestMatchers(HttpMethod.DELETE, "/v1/me").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")

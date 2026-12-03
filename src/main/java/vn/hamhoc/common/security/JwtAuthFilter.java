@@ -18,6 +18,8 @@ import java.util.Locale;
 
 public class JwtAuthFilter extends OncePerRequestFilter {
 
+    public static final String LOCKED_ACCOUNT_DELETE = "vn.hamhoc.common.security.JwtAuthFilter.lockedDelete";
+
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
@@ -44,6 +46,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 var user = users.findById(claims.userId());
                 if (user != null && "active".equals(user.status())) {
                     authenticate(new AuthUser(user.id(), user.role(), user.guest()));
+                } else if (user != null && "locked".equals(user.status())
+                        && "DELETE".equals(request.getMethod())
+                        && (request.getContextPath() + "/v1/me").equals(request.getRequestURI())) {
+                    // Deletion is allowed from a still-valid token without authenticating a locked user globally.
+                    request.setAttribute(LOCKED_ACCOUNT_DELETE, user.id());
                 }
             });
         }

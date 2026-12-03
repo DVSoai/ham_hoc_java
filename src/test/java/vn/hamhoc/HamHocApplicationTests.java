@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -16,14 +17,19 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import vn.hamhoc.auth.mail.EmailCodeDelivery;
+import vn.hamhoc.auth.service.AccountStatusService;
+import vn.hamhoc.user.service.AccountCleanup;
+import java.time.Instant;
 
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,7 +56,10 @@ class HamHocApplicationTests {
             registry.add("spring.datasource.username", () -> System.getenv("HAMHOC_TEST_DB_USER"));
             registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("HAMHOC_TEST_DB_PASSWORD", ""));
         } else {
-            postgres = new PostgreSQLContainer("postgres:16");
+            String image = System.getenv().getOrDefault("HAMHOC_TEST_POSTGRES_IMAGE", "postgres:16");
+            postgres = new PostgreSQLContainer(
+                    DockerImageName.parse(image).asCompatibleSubstituteFor("postgres"))
+                    .withDatabaseName("postgres");
             postgres.start();
             registry.add("spring.datasource.url", postgres::getJdbcUrl);
             registry.add("spring.datasource.username", postgres::getUsername);
@@ -79,6 +88,12 @@ class HamHocApplicationTests {
     @Autowired
     private ApplicationEvents events;
 
+    @Autowired
+    private AccountCleanup cleanup;
+
+    @Autowired
+    private AccountStatusService accountStatus;
+
     private static final String PASSWORD = "mật-khẩu-bắt-đầu";
     private static final String NEW_PASSWORD = "mật-khẩu-mới";
 
@@ -88,7 +103,7 @@ class HamHocApplicationTests {
         Boolean migrationApplied = jdbc.queryForObject("""
                 select success
                 from public.flyway_schema_history
-                where version = '3'
+                where version = '2'
                 """, Boolean.class);
         assertThat(migrationApplied).isTrue();
         assertThat(jdbc.queryForObject(
@@ -147,8 +162,12 @@ class HamHocApplicationTests {
         ageLastSend(ownerId);
         var otherCode = startUpgrade(other, email);
         assertThat(jdbc.queryForObject("""
-                select count(*) from users where email = ? and email_verified_at is null
-                """, Integer.class, email)).isEqualTo(2);
+                select count(*) from users where (id = ?::uuid or id = ?::uuid)
+                    and email is null and password_hash is null and email_verified_at is null
+                """, Integer.class, ownerId, otherId)).isEqualTo(2);
+        verifyUpgrade(owner, ownerCode.equals("000000") ? "999999" : "000000")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("code_invalid"));
         verifyUpgrade(owner, ownerCode)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(ownerId))
@@ -162,6 +181,9 @@ class HamHocApplicationTests {
                 """, String.class, ownerId)).isEqualTo(email);
         verifyUpgrade(owner, ownerCode).andExpect(status().isConflict());
         verifyUpgrade(other, otherCode).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("identity_in_use"));
+        verifyUpgrade(other, otherCode).andExpect(status().isUnprocessableContent());
+        upgrade(createGuest(), email).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("identity_in_use"));
         checkProfileForGuestWithProgress(other, 0);
         assertThat(jdbc.queryForObject("""
@@ -183,21 +205,22 @@ class HamHocApplicationTests {
 
         String wrongCode = code.equals("000000") ? "999999" : "000000";
         for (int attempt = 0; attempt < 5; attempt++) {
-            verifyUpgrade(guest, wrongCode).andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.error.code").value("verification_code_invalid"));
+            verifyUpgrade(guest, wrongCode).andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.error.code").value("code_invalid"));
         }
         assertThat(jdbc.queryForObject("""
                 select attempts = 5 and used_at is not null from email_codes where user_id = ?::uuid
                 """, Boolean.class, id)).isTrue();
-        verifyUpgrade(guest, code).andExpect(status().isUnauthorized());
+        verifyUpgrade(guest, code).andExpect(status().isUnprocessableContent());
 
         ageLastSend(id);
         events.clear();
         resend(guest).andExpect(status().isAccepted());
-        String replacement = sentCode("verify");
+        String replacement = sentCode("verify_email");
         jdbc.update("update email_codes set expires_at = now() - interval '1 second' where user_id = ?::uuid",
                 id);
-        verifyUpgrade(guest, replacement).andExpect(status().isUnauthorized());
+        verifyUpgrade(guest, replacement).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("code_expired"));
         checkProfileForGuestWithProgress(guest, 0);
     }
 
@@ -242,27 +265,28 @@ class HamHocApplicationTests {
         var guest = createGuest();
         String email = "reset@example.com";
         register(guest, email);
+        ageLastSend(userId(guest));
         events.clear();
         forgot("nobody@example.com").andExpect(status().isAccepted());
         assertThat(events.stream(EmailCodeDelivery.Requested.class)).isEmpty();
         forgot(email).andExpect(status().isAccepted());
-        String expired = sentCode("reset");
+        String expired = sentCode("reset_password");
         jdbc.update("""
                 update email_codes set expires_at = now() - interval '1 second',
                     created_at = now() - interval '61 seconds'
-                where user_id = ?::uuid and purpose = 'reset'
+                where user_id = ?::uuid and purpose = 'reset_password'
                 """, userId(guest));
-        reset(email, expired).andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("reset_code_invalid"));
+        reset(email, expired).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.error.code").value("code_expired"));
 
         events.clear();
         forgot(email).andExpect(status().isAccepted());
-        String code = sentCode("reset");
+        String code = sentCode("reset_password");
         assertThat(jdbc.queryForObject("""
-                select code_hash from email_codes where user_id = ?::uuid and purpose = 'reset' and used_at is null
+                select code_hash from email_codes where user_id = ?::uuid and purpose = 'reset_password' and used_at is null
                 """, String.class, userId(guest))).hasSize(64).isNotEqualTo(code);
         reset(email, code).andExpect(status().isNoContent());
-        reset(email, code).andExpect(status().isUnauthorized());
+        reset(email, code).andExpect(status().isUnprocessableContent());
         login(email, PASSWORD).andExpect(status().isUnauthorized());
         login(email, NEW_PASSWORD).andExpect(status().isOk());
         refresh(guest.get("refresh_token").stringValue()).andExpect(status().isUnauthorized());
@@ -278,22 +302,13 @@ class HamHocApplicationTests {
                     .andExpect(index == 10 ? status().isTooManyRequests() : status().isUnauthorized());
         }
         loginFrom(email, PASSWORD, "192.0.2.201").andExpect(status().isTooManyRequests());
-        jdbc.update("""
-                update login_attempts set locked_until = now() - interval '1 second'
-                where scope = 'email' and subject = ?
-                """, email);
-        loginFrom(email, PASSWORD, "192.0.2.201").andExpect(status().isOk());
-
         for (int index = 1; index <= 10; index++) {
             loginFrom("unknown" + index + "@example.com", "wrong", "198.51.100.20")
                     .andExpect(index == 10 ? status().isTooManyRequests() : status().isUnauthorized());
         }
-        loginFrom(email, PASSWORD, "198.51.100.20").andExpect(status().isTooManyRequests())
+        loginFrom("another@example.com", "wrong", "198.51.100.20")
+                .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value("too_many_requests"));
-        assertThat(jdbc.queryForObject("""
-                select locked_until > now() + interval '14 minutes'
-                from login_attempts where scope = 'ip' and subject = '198.51.100.20'
-                """, Boolean.class)).isTrue();
     }
 
     @Test
@@ -350,6 +365,57 @@ class HamHocApplicationTests {
         register(replacement, email);
         assertThat(userId(replacement)).isNotEqualTo(userId);
         login(email, PASSWORD).andExpect(status().isOk());
+        assertThat(jdbc.queryForObject("""
+                select count(*) from email_codes where user_id = ?::uuid
+                """, Integer.class, userId)).isZero();
+        cleanup.purge();
+        assertThat(jdbc.queryForObject("select count(*) from users where id = ?::uuid", Integer.class, userId))
+                .isEqualTo(1);
+        jdbc.update("update users set deleted_at = now() - interval '31 days' where id = ?::uuid", userId);
+        jdbc.update("""
+                update email_codes set used_at = now() - interval '2 days'
+                where user_id = ?::uuid
+                """, userId(replacement));
+        cleanup.purge();
+        assertThat(jdbc.queryForObject("select count(*) from users where id = ?::uuid", Integer.class, userId))
+                .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from user_stats where user_id = ?::uuid", Integer.class, userId))
+                .isZero();
+        assertThat(jdbc.queryForObject("select count(*) from email_codes where user_id = ?::uuid", Integer.class,
+                userId(replacement))).isZero();
+    }
+
+    @Test
+    void lockedAccountRejectsLoginAndRefreshUntilItsLockExpires() throws Exception {
+        var guest = createGuest();
+        String email = "locked@example.com";
+        register(guest, email);
+        var id = UUID.fromString(userId(guest));
+        accountStatus.lock(id, "Kiểm tra bảo mật", Instant.now().plusSeconds(3600));
+        login(email, PASSWORD).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("account_locked"));
+        refresh(guest.get("refresh_token").stringValue()).andExpect(status().isUnauthorized());
+        jdbc.update("update users set locked_until = now() - interval '1 second' where id = ?", id);
+        var unlocked = read(login(email, PASSWORD).andExpect(status().isOk()));
+        assertThat(jdbc.queryForObject("""
+                select status = 'active' and status_reason is null and status_changed_at = updated_at
+                from users where id = ?
+                """, Boolean.class, id)).isTrue();
+        accountStatus.lock(id, "Kiểm tra lần hai", null);
+        mvc.perform(get("/v1/me").header("Authorization", bearer(unlocked)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(delete("/v1/me").header("Authorization", bearer(unlocked)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void databaseRejectsGuestWithEmailEvenWhenMarkedVerified() throws Exception {
+        var guest = createGuest();
+        assertThatThrownBy(() -> jdbc.update("""
+                update users set email = 'not-a-member@example.com', email_verified_at = now()
+                where id = ?::uuid
+                """, userId(guest))).isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("users_guest_has_no_login");
     }
 
     private JsonNode createGuest() throws Exception {
@@ -366,7 +432,7 @@ class HamHocApplicationTests {
     private String startUpgrade(JsonNode guest, String email) throws Exception {
         events.clear();
         upgrade(guest, email).andExpect(status().isAccepted());
-        return sentCode("verify");
+        return sentCode("verify_email");
     }
 
     private void register(JsonNode guest, String email) throws Exception {

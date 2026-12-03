@@ -7,56 +7,48 @@
         from user_identities i
         join users u on u.id = i.user_id
         where i.provider = 'email' and i.provider_uid = #{email}
-          and u.status = 'active' and not u.is_guest and u.password_hash is not null
+          and u.status in ('active', 'locked') and not u.is_guest and u.password_hash is not null
           and u.email_verified_at is not null
     </select>
 
-    <update id="stageUpgrade">
-        update users set email = #{email}, password_hash = #{passwordHash}
-        where id = #{userId, jdbcType=OTHER} and status = 'active' and is_guest
-    </update>
-
-    <select id="pendingEmail" resultType="string">
-        select email from users where id = #{userId, jdbcType=OTHER}
-          and is_guest and email_verified_at is null and password_hash is not null
+    <select id="findConfirmedOwner" resultType="java.util.UUID" flushCache="true">
+        select id from users where lower(email) = #{email} and email_verified_at is not null
     </select>
 
     <update id="verifyEmail">
-        update users set email_verified_at = #{now}, is_guest = false
+        update users set email = #{email}, password_hash = #{passwordHash},
+            email_verified_at = #{now}, updated_at = #{now}, is_guest = false
         where id = #{userId, jdbcType=OTHER} and status = 'active' and is_guest
-          and email = #{email} and email_verified_at is null
     </update>
 
     <insert id="insertIdentity">
-        insert into user_identities (id, user_id, provider, provider_uid, email)
-        values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, 'email', #{email}, #{email})
+        insert into user_identities (id, user_id, provider, provider_uid, email, created_at)
+        values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, 'email', #{email}, #{email}, #{now})
     </insert>
 
-    <select id="lockSendAddress" resultType="int">
+    <select id="lockEmail" resultType="int">
         select count(*)::int
-        from (select pg_advisory_xact_lock(hashtextextended('email-send:' || #{purpose} || ':' || #{email}, 0))) locked
+        from (select pg_advisory_xact_lock(hashtextextended('email-code:' || #{email}, 0))) locked
     </select>
 
     <select id="canSend" resultType="boolean">
         select count(*) filter (where user_id = #{userId, jdbcType=OTHER}) &lt; 5
-           and count(*) filter (where email = #{email}) &lt; 5
-           and count(*) filter (where created_at &gt; #{minuteAgo}
-               and exists (select 1 from users u where u.id = email_codes.user_id and u.status &lt;&gt; 'deleted')) = 0
+           and count(*) filter (where lower(email) = #{email}) &lt; 5
+           and count(*) filter (where created_at &gt; #{minuteAgo}) = 0
         from email_codes
-        where purpose = #{purpose} and created_at &gt; #{hourAgo}
-          and (user_id = #{userId, jdbcType=OTHER} or email = #{email})
+        where created_at &gt; #{hourAgo}
+          and (user_id = #{userId, jdbcType=OTHER} or lower(email) = #{email})
     </select>
 
     <insert id="insertCode">
-        insert into email_codes (id, user_id, email, purpose, code_hash, expires_at, created_at)
+        insert into email_codes (id, user_id, email, purpose, code_hash, password_hash, expires_at, created_at)
         values (#{id, jdbcType=OTHER}, #{userId, jdbcType=OTHER}, #{email}, #{purpose},
-                #{codeHash}, #{expiresAt}, #{now})
+                #{codeHash}, #{passwordHash, jdbcType=VARCHAR}, #{expiresAt}, #{now})
     </insert>
 
-    <select id="findCurrentCode" resultType="vn.hamhoc.auth.repository.EmailAuthRepository$EmailCode">
-        select id, email, code_hash, expires_at from email_codes
+    <select id="findLatestCode" resultType="vn.hamhoc.auth.repository.EmailAuthRepository$EmailCode">
+        select id, email, code_hash, password_hash, attempts, expires_at, used_at from email_codes
         where user_id = #{userId, jdbcType=OTHER} and purpose = #{purpose}
-          and used_at is null and attempts &lt; 5
         order by created_at desc limit 1
     </select>
 
@@ -72,11 +64,19 @@
     </update>
 
     <update id="updatePassword">
-        update users set password_hash = #{passwordHash}
+        update users set password_hash = #{passwordHash}, updated_at = #{now}
         where id = #{userId, jdbcType=OTHER} and status = 'active'
     </update>
 
-    <delete id="deleteEmailIdentity">
-        delete from user_identities where user_id = #{userId, jdbcType=OTHER} and provider = 'email'
+    <delete id="deleteIdentities">
+        delete from user_identities where user_id = #{userId, jdbcType=OTHER}
+    </delete>
+
+    <delete id="deleteCodes">
+        delete from email_codes where user_id = #{userId, jdbcType=OTHER}
+    </delete>
+
+    <delete id="purgeCodes">
+        delete from email_codes where used_at &lt; #{cutoff} or expires_at &lt; #{cutoff}
     </delete>
 </mapper>

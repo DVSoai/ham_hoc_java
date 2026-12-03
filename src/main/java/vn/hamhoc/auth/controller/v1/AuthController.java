@@ -16,6 +16,8 @@ import vn.hamhoc.auth.model.req.EmailAuthReq;
 import vn.hamhoc.auth.model.resp.GuestResp;
 import vn.hamhoc.auth.model.resp.TokenResp;
 import vn.hamhoc.auth.service.AuthService;
+
+import java.util.Map;
 import vn.hamhoc.common.security.AuthUser;
 
 @RestController
@@ -46,11 +48,12 @@ public class AuthController {
 
     @PostMapping("/upgrade/email")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void upgradeEmail(
+    public Map<String, Integer> upgradeEmail(
             @AuthenticationPrincipal AuthUser user,
             @Valid @RequestBody EmailAuthReq.Upgrade request
     ) {
         authService.upgradeEmail(user.userId(), request.email(), request.password());
+        return codeTiming();
     }
 
     @PostMapping("/upgrade/email/verify")
@@ -64,8 +67,13 @@ public class AuthController {
 
     @PostMapping("/upgrade/email/resend")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public void resendUpgradeEmail(@AuthenticationPrincipal AuthUser user) {
+    public Map<String, Integer> resendUpgradeEmail(@AuthenticationPrincipal AuthUser user) {
         authService.resendUpgradeEmail(user.userId());
+        return codeTiming();
+    }
+
+    private Map<String, Integer> codeTiming() {
+        return Map.of("expires_in", 600, "resend_after", 60);
     }
 
     @PostMapping("/login")
